@@ -1,0 +1,135 @@
+// Draws every screen the player can read, and measures the text on it.
+// Usage: node tools/ui.mjs [folder for the pictures]
+//   contrast  every line is drawn twice, with and without its letters, and the
+//             letters are compared with what is behind them (WCAG ratio)
+//   margin    text less than 14 pixels from the edge, where a television hid it
+//   overlap   two lines of text on top of each other
+import { mkdirSync } from 'node:fs';
+import { fork } from 'node:child_process';
+import { availableParallelism } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { Game } from '../src/game/game.js';
+import { Play } from '../src/game/play.js';
+import { Cabin, unpackCabin } from '../src/game/cabin.js';
+import * as S from '../src/game/screens.js';
+import { Sim } from '../src/game/sim.js';
+import { Bot, PLAN } from '../src/game/bot.js';
+import { SPECIES, byId, lengthOf } from '../src/game/species.js';
+import { SPOTS } from '../src/game/cabin-data.js';
+import { Sheet, writePNG } from './png.mjs';
+
+const cabin = await unpackCabin();
+const LOG = (ids) => Object.fromEntries(ids.map((id, i) => [id, { n: i + 1, kg: byId[id].kg[1], cm: lengthOf(byId[id], byId[id].kg[1]), day: i + 1, hour: 6 + i * 2.3 }]));
+const seven = SPECIES.slice(0, 7).map((s) => s.id);
+
+// One state of the game: `make` builds it on a fresh console, `hold` freezes it.
+const list = [];
+const add = (name, make, o = {}) => list.push({ name, make, n: 40, ...o });
+const memory = (o) => { const m = new Map(Object.entries(o || {})); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+const KEYS = process.env.PADS !== '1';
+const console1 = (o = {}) => { const G = new Game({ assets: { cabin, film: o.film || null }, store: memory(), opts: o.opts || {}, seed: 5 }); while (G.snd.loadNext()); G.fadeK = 0; G.device(KEYS); return G; };
+const set = (G, s) => { G.screen = s; G.over = []; G.fadeK = 0; G.fadeTo = 0; G.next = null; };
+const lake = (G, id = 'perch', o = {}) => { const s = new Sim(77); s.hour = o.hour ?? PLAN[id].hour; Bot.stand(s, id); if (o.day) s.day = o.day; if (o.log) s.log = LOG(o.log); if (o.red) { s.flags.red = true; s.stock.red = 1; } if (o.lure !== undefined) s.lure = o.lure; const p = new Play(G, s); set(G, p); p.place(); p.hintKey = ''; return [s, p]; };
+const cast = (s, d = 14, deep = 1.2) => { const a = s.yaw * Math.PI / 2048; s.lx = s.x + Math.sin(a) * d; s.lz = s.z + Math.cos(a) * d; s.ly = deep; s.mode = 'water'; s.timer = 1; s.fish = []; s.spawnIn = 1e9; s.twitchT = 9; s.stillT = 0; s.sinceMove = 9; };
+const fish = (s, id) => ({ sp: byId[id], kg: byId[id].kg[1], x: s.lx, y: s.ly, z: s.lz, yaw: 0, v: 1, st: 'hooked', t: 0, ph: 0, id: 1, i: 1 });
+const fight = (s, o) => { const f = fish(s, 'pike'); s.mode = 'fight'; s.fight = { f, T: 50, S: 0.7, d: 12, st: 'rest', t: 9, dir: 1, counter: false, strain: 0, slack: 0, hold: 1, jumpY: 0, jumps: 0, net: false, last: false, time: 3, ...o }; };
+// The simulation stands still so that a state lasts; everything else runs.
+const freeze = (s) => { s.step = () => { s.ticks++; }; };
+
+for (const n of [30, 80]) add(`boot ${n}`, () => {}, { n, boot: true });
+for (const st of ['', 'ok', 'empty', 'none', 'bad']) add(`card ${st || 'checking'}`, (G) => { const c = new S.CardCheck(G); set(G, c); G.save = { day: 3, log: LOG(seven.slice(0, 3)) }; c.step = () => { c.t++; c.state = st; }; });
+add('title', (G) => set(G, new S.Title(G)), { n: 60 });
+const title = (G, save) => { const t = new S.Title(G); if (save) G.save = { day: 12, log: LOG(seven) }; set(G, t); t.open(); return t; };
+add('title menu, new', (G) => { title(G); }); add('title menu, saved', (G) => { G.assets = { ...G.assets, film: {} }; title(G, true); }); add('title, sure?', (G) => { title(G, true).ask(); });
+S.INTRO_TEXT.forEach((t, i) => add(`story ${i + 1}`, (G) => { const s = new S.Story(G, S.INTRO_TEXT, () => {}); s.at = i; s.n = 1e4; set(G, s); }, { n: 60 }));
+for (const hour of [6, 12, 21, 1]) add(`walk ${hour}h`, (G) => { const [s] = lake(G, 'perch', { hour }); freeze(s); });
+add('walk, first hint', (G) => { const [s] = lake(G); s.near = 'cabin'; freeze(s); }, { n: 60 }); add('walk, rain', (G) => { const [s] = lake(G, 'trout', { hour: 13, day: 2 }); s.near = 'bench'; s.speed = 2; freeze(s); });
+add('lure changed', (G) => { const [s, p] = lake(G); freeze(s); p.lureT = 1e6; }); add('ready', (G) => { const [s] = lake(G); s.mode = 'ready'; freeze(s); }, { n: 60 });
+add('charge', (G) => { const [s] = lake(G); s.mode = 'charge'; s.power = 0.7; freeze(s); }); add('charge, perfect', (G) => { const [s] = lake(G); s.mode = 'charge'; s.power = 0.95; freeze(s); });
+for (const [hour, deep] of [[12, 1.2], [21, 2], [12, 3.5]]) add(`water ${hour}h ${deep} m`, (G) => { const [s, p] = lake(G, 'zander', { hour }); cast(s, 18, deep); s.lv = 1; p.under = true; freeze(s); }, { n: 60 });
+for (const [n, o] of [['likes it', { good: true, why: '' }], ['too fast', { good: false, why: 'Too fast' }]]) add(`follow, ${n}`, (G) => { const [s, p] = lake(G); cast(s, 14, 1.2); s.fish = [{ ...fish(s, 'perch'), x: s.lx + 0.9, st: 'follow', i: 0.55, ...o }]; s.lv = 0.9; p.under = true; freeze(s); }, { n: 60 });
+add('water from land', (G) => { const [s, p] = lake(G); cast(s); s.lv = 0.8; p.under = false; freeze(s); }); add('worm', (G) => { const [s] = lake(G, 'roach', { lure: 4 }); cast(s, 10); freeze(s); }, { n: 60 });
+add('strike!', (G) => { const [s, p] = lake(G); cast(s); s.mode = 'bite'; s.bite = { f: fish(s, 'perch'), nibbles: 0, t: 0, open: true, window: 9, next: 9, dip: 1, reeled: 0 }; s.fish = [s.bite.f]; p.under = true; freeze(s); });
+add('strike! worm', (G) => { const [s] = lake(G, 'roach', { lure: 4 }); cast(s, 10); s.mode = 'bite'; s.bite = { f: fish(s, 'roach'), nibbles: 0, t: 0, open: true, window: 9, next: 9, dip: 1, reeled: 0 }; freeze(s); });
+for (const [n, o] of Object.entries({ calm: {}, 'run left': { st: 'run', dir: 1 }, 'run right, good': { st: 'run', dir: -1, counter: true }, tight: { T: 95, strain: 0.4 }, slack: { T: 6, slack: 1 }, jump: { st: 'jump', jumpY: 0.6, t: 0.5 }, net: { net: true, d: 2 } })) add(`fight, ${n}`, (G) => { const [s] = lake(G, 'pike'); cast(s, o.d || 12, 0.8); fight(s, o); freeze(s); }, { n: 47 });
+add('toast', (G) => { const [s, p] = lake(G); freeze(s); p.say('The red spoon drifted ashore again. It always does.', 1e6); });
+for (const [n, o] of Object.entries({ first: { id: 'perch', first: true, best: true }, best: { id: 'zander', best: true }, again: { id: 'trout' }, berta: { id: 'berta', first: true, best: true } })) add(`catch, ${n}`, (G) => { const [s, p] = lake(G, o.id, { log: SPECIES.map((x) => x.id), red: true }); s.mode = 'caught'; s.caught = { kg: byId[o.id].kg[1], cm: lengthOf(byId[o.id], byId[o.id].kg[1]), first: false, best: false, old: 1, time: 20, ...o }; G.trophy(p); }, { n: 60 });
+for (const [i, s] of SPECIES.entries()) add(`logbook, ${s.name}`, (G) => { const [m] = lake(G, 'perch', { log: i % 2 ? [] : SPECIES.map((x) => x.id) }); G.frame(0); G.overlay(new S.Logbook(G, m, i)); }, { n: 20 });
+add('logbook, saved', (G) => { const [m] = lake(G); G.frame(0); const l = new S.Logbook(G, m); G.overlay(l); l.saved = 30; l.ok = true; const st = l.step; l.step = (i) => { st.call(l, i); l.saved = 30; }; }, { n: 20 });
+for (const at of [0, 2, 5]) add(`tackle ${at}`, (G) => { const [m] = lake(G, 'perch', { red: at === 5 }); G.frame(0); const t = new S.Tackle(G, m); t.at = at; G.overlay(t); }, { n: 20 });
+const room = (G, o = {}) => { const s = new Sim(5); s.hour = o.hour ?? 9; s.flags.seenCabin = 1; const c = new Cabin(G, s); set(G, c); return c; };
+for (const p of SPOTS) add(`cabin, ${p.id}`, (G) => { const c = room(G, { hour: p.id === 'bed' ? 22 : 9 }); c.x = p.x; c.z = p.z; }, { n: 12 });
+add('cabin, talk', (G) => { const c = room(G); c.say('"I made two. She took the first in 1971. Under the cliff, in the evening, deep and slow. Stop now and then. Good luck. You will need the good kind."'); c.msg.n = 1e4; });
+add('bed', (G) => { const c = room(G); G.frame(0); G.openBed(c); }, { n: 12 });
+add('controls', (G) => { lake(G); G.frame(0); G.overlay(new S.Controls(G)); }, { n: 12 }); add('pause', (G) => { const [, p] = lake(G); G.frame(0); G.overlay(new S.Pause(G, p)); }, { n: 12 }); add('map', (G) => { const [m] = lake(G); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });
+for (let i = 0; i < 8; i++) add(`options ${i}`, (G) => { lake(G); G.frame(0); const o = new S.Options(G); o.menu.at = i; G.overlay(o); }, { n: 12, opts: i === 2 ? { region: 'pal' } : {} });
+for (let i = 0; i < 15; i++) add(`workshop ${i}`, (G) => { lake(G); const o = new S.Workshop(G); o.menu.at = i; G.overlay(o); }, { n: 12 });
+for (const mode of ['arm', 'vram']) add(`workshop, ${mode}`, (G) => { lake(G); const o = new S.Workshop(G); G.overlay(o); o.then = mode; }, { n: 24, mode });
+add('timing bars', (G) => { const [s] = lake(G); freeze(s); G.meter = true; }); add('demo', (G) => { set(G, new S.Demo(G)); }, { n: 24 });
+for (let i = 0; i < 4; i++) add(`ending ${i + 1}`, (G) => { const [m] = lake(G, 'berta', { log: SPECIES.map((x) => x.id) }); const e = new S.Ending(G, m); e.at = i; e.n = 1e4; set(G, e); }, { n: 24 });
+add('credits', (G) => { const [m] = lake(G, 'berta', { log: SPECIES.map((x) => x.id) }); const e = new S.Ending(G, m); e.phase = 1; e.s0 = -330; set(G, e); }, { n: 24 });
+
+const lum = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+// Runs a state to its last frame, with or without letters, and returns the picture.
+function render(st, letters) {
+  const G = console1(st), lines = [], g = G.g, text = g.text.bind(g);
+  let last = false;
+  g.text = (font, s, x, y, o = {}) => {
+    const w = g.textWidth(font, s), X = o.align === 1 ? x - (w >> 1) : o.align === 2 ? x - w : x;
+    if (last && s.trim()) lines.push({ s, x: X, y, w, h: font.h || (font === G.ui.bigFont ? 20 : 12), big: w / s.length > 9 });
+    return letters || !last ? text(font, s, x, y, o) : X + w;
+  };
+  if (st.boot) { G.screen = new S.Boot(G); } else st.make(G);
+  for (let i = 0; i < st.n; i++) {
+    const top = G.over[G.over.length - 1]; if (st.mode && i === 6) top.mode = st.mode;
+    last = i >= st.n - (st.mode ? 18 : 1); if (last && !st.mode) lines.length = 0;
+    G.frame(0);
+  }
+  const { w, h } = G.gpu.disp, px = new Uint8Array(w * h * 4); G.gpu.scanout(px);
+  return { px, w, h, lines };
+}
+export function look(st) {
+  const a = render(st, true), b = render(st, false), out = [];
+  for (const l of a.lines) {
+    // Letters are the brightest or darkest quarter of the pixels that changed.
+    const on = [], x0 = Math.max(0, l.x), x1 = Math.min(a.w, l.x + l.w), y1 = Math.min(a.h, l.y + (l.big ? 22 : 13));
+    for (let y = Math.max(0, l.y); y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * a.w + x) * 4; if (a.px[i] !== b.px[i] || a.px[i + 1] !== b.px[i + 1] || a.px[i + 2] !== b.px[i + 2]) on.push([lum(a.px[i], a.px[i + 1], a.px[i + 2]), lum(b.px[i], b.px[i + 1], b.px[i + 2])]); }
+    if (on.length < 6) continue;
+    const bg = on.reduce((s, v) => s + v[1], 0) / on.length; on.sort((p, q) => Math.abs(q[0] - bg) - Math.abs(p[0] - bg));
+    const core = on.slice(0, Math.max(3, on.length >> 2)), fg = core.reduce((s, v) => s + v[0], 0) / core.length;
+    out.push({ ...l, contrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05), margin: Math.min(l.x, l.y, a.w - l.x - l.w, a.h - l.y - 11) });
+  }
+  return { ...a, lines: out };
+}
+export { list };
+
+// Every part draws its own share of the states, in its own process.
+const ME = fileURLToPath(import.meta.url), PER = 12;
+export function problems(st, r) {
+  const out = [];
+  for (const l of r.lines) {
+    if (l.contrast < 4.5) out.push(`contrast ${l.contrast.toFixed(1).padStart(4)}  ${st.name}: ${l.s}`);
+    if (l.margin < 14) out.push(`margin   ${String(l.margin).padStart(4)}  ${st.name}: ${l.s}`);
+    for (const m of r.lines) if (m !== l && m.y >= l.y && (m.y > l.y || m.x > l.x) && m.y < l.y + 10 && m.x < l.x + l.w && l.x < m.x + m.w) out.push(`overlap        ${st.name}: "${l.s}" and "${m.s}"`);
+  }
+  return out;
+}
+if (process.argv[1] === ME) {
+  const [, , dir = '', part] = process.argv, small = list.filter((s) => !s.mode), pages = Math.ceil(small.length / PER);
+  if (part === undefined) {
+    if (dir) mkdirSync(dir, { recursive: true });
+    const jobs = [...Array(pages).keys(), 'other']; let at = 0;
+    await Promise.all(Array.from({ length: Math.min(jobs.length, Math.max(1, availableParallelism() - 2), 8) }, async () => {
+      while (at < jobs.length) { const j = jobs[at++]; await new Promise((ok) => { const c = fork(ME, [dir, String(j)], { silent: true }); let out = ''; for (const s of [c.stdout, c.stderr]) s.on('data', (d) => { out += d; }); c.on('close', (code) => { process.stdout.write(out); if (code) process.exitCode = 1; ok(); }); }); }
+    }));
+  } else {
+    const mine = part === 'other' ? list.filter((s) => s.mode) : small.slice(part * PER, part * PER + PER), sheet = new Sheet(4, 3);
+    for (const st of mine) {
+      const r = look(st); for (const l of problems(st, r)) console.log(l);
+      if (part !== 'other') sheet.add(r.px); else if (dir) writePNG(path.join(dir, `${st.name.replace(/\W+/g, '-')}.png`), r.w, r.h, r.px);
+    }
+    if (dir && part !== 'other') sheet.save(path.join(dir, `sheet-${String(+part + 1).padStart(2, '0')}.png`), 1);
+    console.log(`page ${part === 'other' ? 'other' : +part + 1}: ${mine.map((s) => s.name).join(' | ')}`);
+  }
+}

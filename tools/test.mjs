@@ -1,0 +1,180 @@
+// Checks that need no browser. Usage: npm test
+// The groups do not depend on each other, so each one runs in its own process.
+import { fork } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { availableParallelism } from 'node:os';
+import assert from 'node:assert/strict';
+import { GPU } from '../src/hw/gpu.js';
+import { GTE, matrix, rsin, rcos, rotMatrix } from '../src/hw/gte.js';
+import { SPU, encodeADPCM, adsr } from '../src/hw/spu.js';
+import { MDEC } from '../src/hw/mdec.js';
+import { TRICKS } from '../src/lib/gfx.js';
+import { Game, PAD } from '../src/game/game.js';
+import { MemoryCard } from '../src/game/memcard.js';
+import { Play } from '../src/game/play.js';
+import { Cabin, unpackCabin } from '../src/game/cabin.js';
+import { SONGS } from '../src/game/sound.js';
+import { Trophy, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title } from '../src/game/screens.js';
+import { Sim } from '../src/game/sim.js';
+import { Bot, PLAN } from '../src/game/bot.js';
+import { Rng } from '../src/game/rng.js';
+import { CAMS, SPOTS, SOLID, camFor } from '../src/game/cabin-data.js';
+import { depthAt, BEDMESH_U, LANDMESH, ground } from '../src/game/world.js';
+import { game, measure, PARTS } from './holes.mjs';
+import { run as sorting, VIEWS } from './sort.mjs';
+import { list, look, problems } from './ui.mjs';
+
+const FISH = ['perch', 'roach', 'bream', 'tench', 'trout', 'pike', 'zander'];
+const GROUPS = ['quick', 'game:start', ...FISH.map((f) => `game:${f}`), 'game:end', 'menus', 'sorting', ...[0, 1, 2, 3, 4, 5].map((k) => `screens:${k}`), ...PARTS.map((p) => `ground:${p}`)], ONLY = process.argv[2];
+if (!ONLY) {
+  let bad = 0, done = 0; const jobs = [...GROUPS].sort((a, b) => /game|ground|screens/.test(b) - /game|ground|screens/.test(a));
+  await Promise.all(Array.from({ length: Math.max(2, availableParallelism() - 2) }, async () => {
+    while (jobs.length) {
+      const g = jobs.shift(), c = fork(fileURLToPath(import.meta.url), [g], { silent: true }); let out = '';
+      c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+      const code = await new Promise((ok) => c.on('close', ok)); process.stdout.write(out); done += (out.match(/^ok /gm) || []).length; if (code) { bad++; console.log(`FAILED: ${g}`); }
+    }
+  }));
+  console.log(bad ? `\n${bad} of ${GROUPS.length} groups failed` : `\n${done} tests passed`);
+  process.exit(bad ? 1 : 0);
+}
+let group = 'quick';
+const test = async (name, fn) => { if (group !== ONLY) return; const t = performance.now(); await fn(); console.log(`ok  ${name}  (${(performance.now() - t).toFixed(0)} ms)`); };
+const memory = () => { const m = new Map(); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+const cabin = await unpackCabin();
+
+await test('GTE: sine table, whole-pixel output, near limit', () => {
+  assert.equal(rsin(1024), 4096); assert.equal(rcos(2048), -4096);
+  const g = new GTE(), m = rotMatrix(0, 0, 0, matrix()); g.setMatrix(m);
+  assert.ok(g.point(100, 50, 1000)); assert.equal(g.x, 187, '27.999 pixels right of the middle, cut off, not rounded'); assert.equal(g.y, 133); assert.equal(g.z, 1000);
+  assert.ok(!g.point(0, 0, 100), 'closer than H/2 overflows the divide');
+});
+await test('GPU: affine quad, transparency, blending, 15-bit output', () => {
+  const gpu = new GPU(), V = gpu.vram, ram = new Uint32Array(64);
+  gpu.load(640, 0, 1, 1, [0x3210]); gpu.load(0, 500, 16, 1, [0, 0x801f, 0x03e0, 0x7c00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const run = (w) => { ram.fill(0); ram[0] = (w.length << 24 | 0xffffff) >>> 0; w.forEach((v, i) => { ram[i + 1] = v >>> 0; }); gpu.drawList(ram, 0); };
+  run([0x60ff0000, 0, 1 << 16 | 4]); assert.equal(V[0], 0x7c00);
+  run([0xe100000a, 0x64808080, 0, (500 << 6 | 0) << 16, 1 << 16 | 4]);
+  assert.equal(V[0], 0x7c00, 'palette entry 0 leaves the pixel alone'); assert.equal(V[1] & 0x7fff, 0x1f); assert.equal(V[2], 0x3e0);
+  run([0xe1000020, 0x620000ff, 0, 1 << 16 | 1]); assert.equal(V[0], 0x7c1f, 'additive');
+});
+await test('SPU: ADPCM survives the round trip; a key-on makes sound', () => {
+  const s = new SPU(), pcm = new Int16Array(2800).map((_, i) => Math.sin(i * 0.1) * 20000), bytes = encodeADPCM(pcm, 0);
+  assert.equal(bytes.length, 1600); s.key({ addr: s.upload(bytes), rate: 44100, env: adsr(0, 1, 1, -1, 0.3) }, { rev: false });
+  const L = new Float32Array(2000), R = new Float32Array(2000); s.render(L, R, 2000);
+  let e = 0; for (let i = 600; i < 1800; i++) e = Math.max(e, Math.abs(L[i])); assert.ok(e > 0.4 && e < 0.8, `peak ${e}`);
+});
+await test('MDEC: a flat grey frame', () => { let ok = 0; const codes = []; for (let i = 0; i < 6; i++) codes.push(1 << 10, 0xfe00); new MDEC().decode(Uint16Array.from(codes), 16, 16, (x, b) => { ok = b.every((v) => v === 128); }); assert.ok(ok); });
+await test('songs: every track fills its loop', () => {
+  for (const [k, s] of Object.entries(SONGS)) for (const t of s.tracks) if (t.notes) { let l = 0; for (const w of t.notes.split(/\s+/)) if (w && w !== '|') l += +w.split(':')[1]; assert.ok(s.once ? l <= s.loop : l === s.loop || s.loop % l === 0 , `${k} ${t.inst}: ${l} of ${s.loop}`); }
+});
+await test('memory card: write, read, damage, no storage', () => {
+  const st = memory(), a = new MemoryCard(st); assert.equal(a.check(), 'empty'); assert.ok(a.write({ day: 3, log: { pike: { kg: 4.2 } } }, 'Day 3'));
+  const b = new MemoryCard(st); assert.equal(b.check(), 'ok'); assert.equal(b.read().log.pike.kg, 4.2); assert.equal(String.fromCharCode(b.data[0], b.data[1]), 'MC');
+  b.data[8192 + 530] ^= 1; assert.equal(b.read(), null, 'checksum catches a flipped bit');
+  const bad = new MemoryCard({ getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() {} }); assert.equal(bad.check(), 'none'); assert.equal(bad.write({}, 'x'), false);
+});
+await test('cabin: every spot can be reached and is on camera', () => {
+  const free = (x, z) => Math.abs(x) < 3.2 && Math.abs(z) < 2.2 && !Object.values(SOLID).some(([a, b, c, d]) => x > a - 0.22 && x < c + 0.22 && z > b - 0.22 && z < d + 0.22);
+  const seen = new Set(), q = [[28, 0]]; while (q.length) { const [i, j] = q.pop(), k = `${i},${j}`; if (seen.has(k) || !free(i / 10, j / 10)) continue; seen.add(k); q.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
+  for (const p of SPOTS) {
+    const at = [...seen].map((k) => k.split(',').map((v) => v / 10)).filter(([x, z]) => Math.hypot(x - p.x, z - p.z) < 0.6 && SPOTS.every((o) => o === p || Math.hypot(x - o.x, z - o.z) > Math.hypot(x - p.x, z - p.z)));
+    assert.ok(at.length, `${p.id} cannot be reached`);
+    for (const [x, z] of at) for (const was of [0, 1]) { const C = CAMS[camFor(x, z, was)], a = C.yaw * Math.PI / 2048, dx = x - C.x, dz = z - C.z, d = dx * Math.sin(a) + dz * Math.cos(a), s = dx * Math.cos(a) - dz * Math.sin(a); assert.ok(d > 1 && Math.abs(s / d) < 0.6, `${p.id} out of the picture at ${x},${z}`); }
+  }
+});
+await test('lake: what the game stands and swims on is what is drawn', () => {
+  for (const [mesh, name] of [[BEDMESH_U, 'bed'], [LANDMESH, 'land']]) for (const m of mesh) for (const f of m.faces) for (const t of f.i.length === 4 ? [[0, 1, 2], [1, 2, 3]] : [[0, 1, 2]]) for (const w of [[0.34, 0.33, 0.33], [0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8]]) {
+    const [x, y, z] = [0, 1, 2].map((k) => t.reduce((a, c, q) => a + m.v[f.i[c] * 3 + k] * w[q], 0) / 128); assert.ok(Math.abs(-y - ground(x, z)) < 0.05, `${name} at ${x.toFixed(1)},${z.toFixed(1)}: drawn ${(-y).toFixed(2)}, used ${ground(x, z).toFixed(2)}`);
+  }
+  assert.ok(Math.abs(depthAt(0, 0) - 4.6) < 0.01);
+});
+await test('lake: every fishing spot, the bench and the cabin can be walked to', () => {
+  const sim = new Sim(1), k = 0.3, seen = new Set(), q = [[Math.round(sim.x / k), Math.round(sim.z / k)]];
+  while (q.length) { const [i, j] = q.pop(), key = `${i},${j}`; if (seen.has(key) || !sim.canStand(i * k, j * k)) continue; seen.add(key); q.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
+  const near = (x, z, r) => [...seen].some((v) => { const [i, j] = v.split(',').map(Number); return Math.hypot(i * k - x, j * k - z) < r; });
+  for (const id of Object.keys(PLAN)) { const t = new Sim(1); Bot.stand(t, id); assert.ok(near(t.x, t.z, 0.6), `${id} spot`); assert.ok(t.waterAhead(), `${id} has no water ahead`); }
+  assert.ok(near(-42.5, 3.4, 1.4), 'bench'); assert.ok(near(-46.5, 5.5, 1.6), 'cabin door');
+});
+await test('simulation: same seed, same day', () => {
+  const run = () => { const s = new Sim(9), b = new Bot(new Rng(2), 0.7, 'perch'); Bot.stand(s, 'perch'); for (let i = 0; i < 4000; i++) { s.step(b.pad(s)); if (s.mode === 'caught') s.done(); } return JSON.stringify([s.toSave(), s.x, s.rng]); };
+  assert.equal(run(), run());
+});
+
+// The whole game in parts that hand over a save: the start, each fish, the end.
+const player = (seed) => {
+  const store = memory(), G = new Game({ assets: { cabin }, store }), seen = new Set(), out = new Uint8Array(320 * 240 * 4), L = new Float32Array(735), R = new Float32Array(735), n = { frames: 0, slow: 0, dropped: 0, worst: 0 };
+  const step = (pad = 0) => { const v = G.frame(pad); n.frames++; if (v > 2) n.slow++; n.worst = Math.max(n.worst, v); n.dropped += G.g.last.dropped; seen.add(G.screen.constructor.name); for (let k = 0; k < v; k++) G.tick(); if (n.frames % 40 === 0) G.spu.render(L, R, 735); if (n.frames % 200 === 0) { G.gpu.scanout(out); assert.ok(out.some((x, i) => i % 4 !== 3 && x > 20) || G.fadeK > 0.5 || G.screen.constructor.name === 'Boot', 'black picture on ' + G.screen.constructor.name); } };
+  const until = (f, pad = () => 0, max = 4000) => { for (let i = 0; i < max; i++) { if (f()) return; step(pad(i)); } assert.fail(`stuck on ${G.screen.constructor.name} (${G.over.map((o) => o.constructor.name)}), ${G.screen.sim ? G.screen.sim.mode + ' near ' + G.screen.sim.near + ' at ' + [G.screen.sim.x, G.screen.sim.z, G.screen.sim.speed] : ''}: ${f}`); };
+  const press = (b) => (i) => (i % 8 < 2 ? b : 0), is = (C) => () => G.screen.constructor === C || G.screen.constructor.name === C, bot = new Bot(new Rng(seed), 0.9);
+  const fishFor = (id) => {
+    const sim = G.screen.sim; sim.hour = PLAN[id].hour; sim.mode = 'walk'; Bot.stand(sim, id); G.screen.place(); bot.target = id; if (id === 'trout') sim.day += (5 - sim.day % 3) % 3;
+    for (let i = 0; i < 30 * 60 * 14 && !sim.log[id]; i++) { if (G.over[0] instanceof Trophy) step(press(PAD.X)(i)); else { if (sim.mode === 'walk' && !G.over.length) { sim.refill(); if (Math.abs(sim.hour - PLAN[id].hour) > 1.5) sim.hour = PLAN[id].hour; if (sim.L.id !== PLAN[id].lure) Bot.stand(sim, id); } step(bot.pad(sim) & ~PAD.START); } }
+    assert.ok(sim.log[id], `no ${id} in 14 minutes`); until(() => sim.mode !== 'caught', press(PAD.X));
+  };
+  const report = () => { assert.equal(n.dropped, 0, 'polygons lost to a full packet buffer'); console.log(`    ${n.frames} frames, ${(100 * n.slow / n.frames).toFixed(1)}% slow, worst ${n.worst} vblanks, screens: ${[...seen].join(' ')}`); };
+  return { G, store, step, until, press, is, fishFor, report };
+};
+group = 'game:start';
+await test('the game, start: power on, title, story, lake', async () => {
+  const { G, until, press, is, report } = player(6);
+  until(is('Title')); until(() => G.screen.menu, press(PAD.START)); until(is('Story'), press(PAD.X)); until(is(Play), press(PAD.X)); assert.equal(G.screen.sim.entries, 0); report();
+});
+for (const id of FISH) {
+  group = `game:${id}`;
+  await test(`the game: ${id}`, async () => { const { G, fishFor, report } = player(6 + FISH.indexOf(id)); while (G.snd.loadNext()); G.go(new Play(G, new Sim(41 + FISH.indexOf(id))), true); fishFor(id); report(); });
+}
+group = 'game:end';
+await test('the game, end: seven pages, red spoon, Old Berta, credits', async () => {
+  const { G, store, until, press, is, fishFor, report } = player(6); while (G.snd.loadNext()); assert.equal(G.card.check(), 'empty');
+  const sim = new Sim(48); for (const id of FISH) sim.log[id] = { n: 1, kg: 1, cm: 40, day: 1, hour: 9 }; assert.equal(sim.entries, 7); sim.x = -46.5; sim.z = 5.5; G.go(new Play(G, sim), true);
+  until(is(Cabin), press(PAD.CIR)); until(() => !G.screen.msg && !G.next && G.fadeK === 0, press(PAD.X));
+  Object.assign(G.screen, { x: -0.7, z: 1.8 }); until(() => sim.flags.red, press(PAD.CIR)); until(() => !G.screen.msg, press(PAD.X));
+  Object.assign(G.screen, { x: 1.25, z: 1.5 }); until(() => G.over[0] instanceof Tackle, press(PAD.CIR)); until(() => !G.over.length, press(PAD.X)); assert.equal(sim.L.id, 'red');
+  Object.assign(G.screen, { x: -0.75, z: -1.2 }); until(() => G.over[0] instanceof Logbook, press(PAD.CIR)); until(() => !G.over.length, press(PAD.CIR), 60);
+  Object.assign(G.screen, { x: 2.9, z: 0 }); until(is(Play), press(PAD.CIR)); fishFor('berta');
+  until(is('Ending')); until(is('Title'), press(PAD.X), 9000);
+  assert.equal(new MemoryCard(store).check(), 'ok'); assert.ok(G.card.read().flags.done); report();
+});
+group = 'menus';
+await test('packet buffer: room to spare with the lure high over the middle of the lake', () => {
+  const G = new Game({ assets: { cabin }, store: memory() }), s = new Sim(3); while (G.snd.loadNext()); s.x = -28; s.z = 0; const p = new Play(G, s); G.go(p, true); for (let i = 0; i < 12; i++) G.frame(0);
+  s.step = () => { s.ticks++; }; Object.assign(s, { mode: 'water', timer: 1, fish: [], twitchT: 9, stillT: 0, sinceMove: 9 }); p.under = true; let most = 0;
+  for (const x of [-6, -3, -1, 0, 1, 3]) for (const z of [-3, 0, 3]) for (const y of [0.3, 0.6, 2]) { s.lx = x; s.lz = z; s.ly = y; for (let i = 0; i < 12; i++) { G.frame(0); most = Math.max(most, G.g.last.words); assert.equal(G.g.last.dropped, 0); } }
+  assert.ok(most < 31000, `${most} of 34816 words`); console.log(`    fullest frame: ${most} of 34816 words`);
+});
+await test('a new game asks before it replaces a save', () => {
+  const G = new Game({ assets: { cabin }, store: memory() }); while (G.snd.loadNext()); G.save = { day: 4, log: { perch: {} } }; const t = new Title(G); G.go(t, true); t.open();
+  const tap = (b) => { G.frame(b); G.frame(0); }; for (let i = 0; i < 20; i++) G.frame(0);
+  tap(PAD.DOWN); tap(PAD.X); assert.ok(t.sure, 'asks'); assert.equal(G.next, null); tap(PAD.X); assert.ok(!t.sure && !G.next, 'the first answer keeps the save');
+  tap(PAD.DOWN); tap(PAD.X); tap(PAD.DOWN); tap(PAD.X); assert.equal(G.next && G.next.constructor.name, 'Story');
+});
+await test('menus, every trick switched off, soft reset, 50 Hz', () => {
+  const G = new Game({ assets: { cabin }, store: memory(), opts: { region: 'pal' } }); while (G.snd.loadNext());
+  const sim = new Sim(3); sim.x = -28; sim.z = 0; G.go(new Play(G, sim), true); assert.equal(G.hz, 50);
+  for (const C of [Pause, Options, MapPage, Logbook, Tackle, Workshop, Controls]) { G.overlay(new C(G, C === Pause ? G.screen : sim)); for (let i = 0; i < 90; i++) G.frame(i % 6 < 2 ? [PAD.DOWN, PAD.RIGHT, PAD.UP][(i / 6 | 0) % 3] : 0); G.closeOverlay(true); G.frame(0); }
+  for (const k of Object.keys(TRICKS)) { G.g.t[k] = false; for (let i = 0; i < 6; i++) G.frame(0); } for (const k of Object.keys(TRICKS)) G.g.t[k] = true;
+  const w = new Workshop(G); G.overlay(w); for (const m of ['arm', 'vram']) { w.mode = m; for (let i = 0; i < 120; i++) G.frame(0); assert.ok(m === 'vram' ? G.gpu.disp.w === 640 : w.mode === 'watch' && w.n > 0); G.frame(PAD.CIR); G.frame(0); assert.equal(w.mode, 'menu'); }
+  G.over = []; G.frame(PAD.L1 | PAD.L2 | PAD.R1 | PAD.R2 | PAD.START | PAD.SELECT); assert.equal(G.screen.constructor.name, 'Boot');
+});
+
+// Near ground must be cut and clipped, never dropped. See holes.mjs.
+for (const part of PARTS) {
+  group = `ground:${part}`;
+  await test(`no holes in the ground: ${part}`, () => {
+    const G = game(), { T } = measure(G, part); let views = 0;
+    for (const [k, t] of Object.entries(T)) { views += t.n; assert.equal(t.hit, 0, `${k}: ${t.hit} of ${t.n} views with holes, worst ${(100 * t.worst).toFixed(1)}% of the screen`); assert.equal(t.drop, 0); }
+    assert.ok(views > 100, `only ${views} views`);
+  });
+}
+group = 'sorting';
+for (const [part, most] of [['Linda, every pose', 2], ['the cabin, walking round it', 0.2], ['walking on the jetty and in the yard', 0.2]]) await test(`painted in the right order: ${part}`, async () => {
+  assert.ok(VIEWS[part]); const r = await sorting(part), k = r.bad / r.all * 100; assert.ok(k < most, `${k.toFixed(2)}% wrong: ${[...r.sum].sort((a, b) => b[1] - a[1]).slice(0, 3)}`);
+});
+for (let k = 0; k < 6; k++) {
+  group = `screens:${k}`;
+  await test(`screens, part ${k + 1}: text inside the television margin, readable, not overlapping`, () => {
+    const mine = list.filter((q) => !q.mode && !/^(boot|credits|timing)/.test(q.name)).filter((_, i) => i % 6 === k); assert.ok(mine.length > 10);
+    for (const st of mine) for (const p of problems(st, look(st))) assert.ok(/^contrast/.test(p) && Number(p.slice(8, 13)) >= 3, p);
+  });
+}

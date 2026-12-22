@@ -1,0 +1,65 @@
+/* The page is the cabin's outside wall: Falu-red boards and a white window
+   frame, with the television where the glass should be. */
+:root { color-scheme: light; --red: #7d2318; --deep: #64190f; --trim: #f4efe2; --ink: #2a130d; --pine: #1d3a2c; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body {
+  margin: 0; color: var(--trim); font: 500 17px/1.35 'Alegreya Sans', 'Gill Sans', Candara, sans-serif; font-variant-numeric: lining-nums; overflow-x: clip;
+  background: var(--red) repeating-linear-gradient(90deg, var(--deep) 0 3px, #882a1d 3px 5px, transparent 5px 84px);
+}
+main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 18px 16px; }
+#set { display: flex; flex-direction: column; align-items: center; width: 100%; }
+#window { position: relative; width: min(100%, calc((100svh - 150px) * 4 / 3)); max-width: 1180px; padding: 14px; background: var(--trim); box-shadow: 0 0 0 2px #cfc6b0, 0 14px 0 -4px #d9d0bb, 0 26px 40px #2a0a0666; }
+#tv { display: block; width: 100%; aspect-ratio: 4 / 3; background: #000; outline: none; image-rendering: pixelated; }
+#cover { position: absolute; inset: 14px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 7% 16px 16px; text-align: center; background: #17383d url(./cover.png) center / cover; image-rendering: pixelated; }
+#cover[hidden] { display: none; }
+h1 { margin: 0; font-size: clamp(34px, 9vw, 64px); line-height: 1.05; font-weight: 700; color: #2a130d; }
+#cover p { margin: 0; color: #2a130d; font-size: 18px; }
+#cover #state { padding: 2px 12px; font-size: 16px; color: #f4efe2; background: #1d1512b8; border-radius: 3px; }
+button { font: inherit; font-weight: 700; color: var(--ink); background: var(--trim); border: 0; border-radius: 3px; cursor: pointer; }
+#power { min-height: 52px; margin: auto 0 12px; padding: 0 30px; font-size: 20px; box-shadow: 0 4px 0 #b9ae95; }
+#power:active { transform: translateY(3px); box-shadow: 0 1px 0 #b9ae95; }
+#power:disabled { opacity: .6; cursor: default; }
+button:focus-visible { outline: 3px solid #f2c14e; outline-offset: 2px; }
+#help { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 30px; margin-top: 12px; max-width: 1180px; }
+#keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; margin: 0; }
+#keys div { display: grid; gap: 2px; align-content: start; }
+dt, dd { margin: 0; } dd { color: #f0d9c8; }
+kbd { display: inline-block; font: inherit; font-weight: 700; color: var(--ink); background: var(--trim); padding: 0 8px; border-radius: 3px; }
+/* Outlined, so that it does not look like one of the keys. */
+#full { min-height: 40px; padding: 0 16px; color: var(--trim); background: none; border: 2px solid var(--trim); }
+#full:hover { background: #f4efe222; }
+[hidden] { display: none !important; }
+#pad { display: none; }
+#set:fullscreen { justify-content: center; background: #000; }
+#set:fullscreen #window { width: min(100vw, 133.333vh); max-width: none; padding: 0; box-shadow: none; }
+#set:fullscreen #cover { inset: 0; }
+
+/* Thumbs instead of keys. */
+.touch #keys { display: none; }
+.touch #help { margin: 0 0 14px; }
+.touch main { justify-content: flex-start; padding: 0; gap: 0; }
+.touch #window { width: min(100%, calc((100svh - 260px) * 4 / 3)); padding: 8px; }
+.touch #cover { inset: 8px; }
+.touch #set { flex: 1; }
+.touch #pad { flex: 1; align-content: center; display: grid; grid-template-columns: 1fr 1fr; align-items: center; justify-items: center; gap: 22px 0; width: 100%; max-width: 560px; padding: 24px 14px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.sh { grid-column: 1 / -1; display: flex; justify-content: space-between; width: 100%; }
+[data-b] { display: grid; place-items: center; font-weight: 700; color: var(--ink); background: var(--trim); }
+.sh b { min-width: 78px; height: 44px; border-radius: 5px; }
+#dpad { position: relative; width: 148px; height: 148px; }
+#dpad i { position: absolute; inset: 0 49px; background: var(--trim); border-radius: 7px; } #dpad i + i { inset: 49px 0; }
+.face { position: relative; width: 158px; height: 158px; }
+.face b { position: absolute; width: 58px; height: 58px; border-radius: 50%; }
+.face .t { left: 50px; top: 0; } .face .s { left: 0; top: 50px; } .face .o { right: 0; top: 50px; } .face .x { left: 50px; bottom: 0; }
+.face svg { width: 26px; fill: none; stroke-width: 3; stroke-linejoin: round; } .t { stroke: #2f7d5a; } .s { stroke: #b8567c; } .o { stroke: #c23b22; } .x { stroke: #3566a8; }
+[data-b].on { background: #f2c14e; }
+@media (orientation: landscape) {
+  .touch #window { width: min(calc(100% - 340px), calc((100svh - 16px) * 4 / 3)); }
+  .touch main { justify-content: center; }
+  .touch #help { position: fixed; top: 12px; left: 10px; margin: 0; }
+  .touch #set { position: relative; justify-content: center; }
+  .touch #pad { position: fixed; inset: 0; max-width: none; align-content: end; padding: 12px 10px 18px; grid-template-columns: 158px 1fr 158px; pointer-events: none; }
+  .touch #pad > * { pointer-events: auto; } .touch #dpad { grid-column: 1; } .touch .face { grid-column: 3; } .touch .sh { align-self: start; pointer-events: none; } .touch .sh b { pointer-events: auto; } .touch .sh [data-b=START] { position: fixed; top: 12px; right: 10px; }
+}
+/* The page font has old-style figures: its 1 looks like a small i. */
+.sh b { font-family: system-ui, sans-serif; }

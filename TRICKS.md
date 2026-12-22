@@ -1,0 +1,103 @@
+# Quirks and tricks
+
+What the hardware forces on the game, and what the game does about it. Costs are counted in the emulated chip's clock ticks. One vertical blank is 564,480 ticks, and a frame may take two of them.
+
+The numbers for the machine come from the public hardware documentation written by the emulator community, and from memory of it. They were not compared against a real console, so treat exact timings as approximate.
+
+## The hardware's quirks
+
+| Quirk | What you see | Where |
+|---|---|---|
+| Corners are whole pixels | Everything trembles when the camera moves | `gte.js` `point` |
+| The perspective divide uses a small table and one correction step | Results are slightly off, always the same way | `gte.js` |
+| Rotation matrices have 12 fraction bits | Slow turns move in tiny steps | `gte.js` `rotMatrix` |
+| Points closer than half the projection distance overflow: 1.1 m here, more when zoomed in | Polygons next to the camera vanish whole; the chips cannot clip | `gte.js` `near` |
+| The graphics chip refuses polygons wider than 1023 or taller than 511 pixels | Large pieces under the lens vanish | `gpu.js` `_tri` |
+| Textures are mapped in screen space, triangle by triangle | Boards and paths bend along the diagonal of each quad | `gpu.js` `_tri` |
+| No depth buffer | The CPU sorts whole polygons by average depth; some pop | `gfx.js` `add` |
+| Same depth bucket: last in is drawn first | Order inside a bucket is reversed | `gfx.js` `add` |
+| 15-bit colour with a fixed 4 × 4 dither | Cross-hatched gradients | `gpu.js` |
+| Sprites are never dithered and never scaled | Text is clean; scaled pictures must be polygons | `gpu.js` `_rect` |
+| Four blend modes, nothing else | See-through means average, add, subtract or add a quarter | `gpu.js` `blend` |
+| Colour 0 is transparent, and bit 15 chooses blending per texel | One texture can be part solid and part glass | `gpu.js` |
+| 4-bit textures with 16-colour palettes, in 256 × 256 pages | Few colours per surface | `tex.js`, `pack-textures.py` |
+| Packets are at most 15 words and live in main memory | A full buffer means lost polygons | `gfx.js` `room` |
+| Sound is 4-bit ADPCM in 512 KB | Muffled, slightly crunchy samples at 8 to 22 kHz | `spu.js`, `sound.js` |
+| Notes are resampled with a soft four-point filter | High notes lose their edge | `spu.js` |
+| The reverb unit runs at half rate in sound memory | The hall is dark, and it costs memory | `spu.js` `_reverb` |
+| Movies are 8 × 8 blocks, decoded in 16-pixel strips | Blocky water, smeared colour | `mdec.js` |
+| The movie runs in 24-bit mode, which overwrites the textures | Textures are uploaded again afterwards | `movie.js`, `game.js` `reload` |
+| When a frame is late, the game slows down | About 10% of frames in a full run take three blanks | `game.js` `frame` |
+| 50 Hz televisions | Black bars, and everything 17% slower, music too | Options, Region |
+| A memory card has 15 blocks of 8 KB with XOR checksums | Saves take one block, with an animated icon and a full-width title | `memcard.js` |
+
+## The developers' tricks
+
+Those marked **W** have a switch in the Graphics workshop.
+
+### Making a lake without a depth buffer
+
+- **Fixed painting order (W).** The ordering table is cut into sections: sky, lake bed, mirror image, water, land, lens effects, gauges. A section is always painted after the one before it, whatever the depths say.
+- **A mirror world (W).** Trees, reeds, the shore and the boat are drawn a second time, upside down. The water goes on top. It costs about 13% of the drawing time.
+- **Bed on top of the mirror.** The lake bed is *added* over the reflected sky with a second palette. Its corner colours fade to black with distance, so the water is clear at your feet and a mirror further out, without a seam.
+- **Palette cycling (W).** The shimmer on the water is 16 colours taking turns.
+- **A sorting table per figure.** The main table has a slot per 12 cm, too coarse for hair on a head. Linda gets a table of her own with a slot per 8 mm, which is then hung into the main one as a single piece (`gfx.js` `openTable`). What she holds goes into it too.
+- **Walls with real openings.** The cabin's walls are cut into a grid, and the door and windows are cells of it. A door painted on top of a wall would be at the same depth, and flicker.
+- **Land in rings.** The ground mesh follows the shoreline, so no polygon crosses the water's edge and sorting cannot go wrong there.
+
+### Hiding what textures and polygons do
+
+- **Cutting up near polygons (W).** Close polygons become 2 × 2 to 8 × 8 pieces. Textures bend less, and there is less to clip at the near limit. The pieces follow the same fold as the whole polygon. The narrow wedges in the middle of the lake stop at 4 × 4, or they would fill the packet buffer.
+- **Near pieces at four times the size (W).** The near limit counts units, not metres. Close polygons go through a matrix that is four times larger. The perspective cancels out, and the limit moves from 1.1 m to 0.27 m.
+- **Clipping on the CPU (W, same switch).** Pieces that still cross the limit, or are too large for the graphics chip, are trimmed before the divide. Pieces outside the picture are thrown away first, so only a few need it.
+- **A lens that keeps its distance.** The underwater camera checks the bed around it on every frame, so a slope cannot come through the picture.
+- **An underlay for cracks (W).** Pieces of different sizes leave gaps where they meet. A plain polygon in the average colour goes underneath.
+- **A backdrop in the right colour.** Below the horizon, the sky already has the water's colour. Where a near polygon is lost, that is what shows.
+- **Reeds step aside.** While she fishes, reeds between the camera and the lure are skipped, and so is every other one close by.
+
+### Distance
+
+- **Fog in the palettes (W).** A textured polygon can be darkened but not faded to a colour. Every world palette is stored 16 times, ever closer to the fog. Far polygons point at a later copy.
+- **Daylight in the palettes.** The same 640 palettes carry the time of day. One of the 16 steps is recomputed per frame.
+- **Plain colour far away (W).** Beyond 40 m the ground drops its texture for its average colour. The lake bed does so where the murk hides the texture.
+- **Flat trees.** Trees, reeds and weeds are single pictures that face the camera.
+
+### Using the screen as a texture
+
+- **Under water (W).** The finished frame is copied back over itself in strips, each shifted a little.
+- **The pause menu.** The last frame is copied to the corner of video memory that holds the cabin's backgrounds indoors, and drawn as one dark picture.
+
+### Figures
+
+- **Rigid pieces.** Linda is a stack of 14 parts with no skin. Elbows and knees overlap.
+- **Poses at 15 per second**, half the frame rate.
+- **Fish without bones.** The CPU bends the corners with a sine wave before the geometry unit sees them.
+- **Three lights, one flash.** The trophy photo swaps the sun for a light at the camera.
+- **No hidden sides.** Faces that can never be seen, such as the head inside the hat, are left out. That is faster, and they cannot show through.
+- **Untextured clothes.** Most of Linda is plain shaded polygons, which are faster and save video memory.
+
+### The cabin
+
+- **Painted rooms.** Two still pictures with 256 colours each, path-traced offline (`tools/render/cabin.html`).
+- **Furniture in front of her.** Parts of the picture are drawn again over Linda, at the depth of the furniture (`cabin.js` `draw`).
+- **A living picture.** The fire and the window are 24 palette entries. The window follows the time of day.
+- **Doors that load.** The next room is uploaded while the door swings open.
+- **Steering through a cut.** With camera steering, a held direction keeps its meaning when the camera changes.
+
+### Time and memory
+
+- **The logo is a loading screen.** One sound sample is packed per frame while the spoon turns.
+- **Zoom is one register**: the distance to the projection plane.
+- **Fades subtract.** A full-screen tile subtracts the same amount from every pixel.
+- **One font, two palettes.** The second leaves out the shadow, for ink on paper.
+- **Plates that subtract.** The dark strips behind the text take light away from the picture in one pass, so white letters are readable against a bright sky.
+- **Safe area.** Gauges stay 16 pixels from the edge, where televisions hid the picture.
+- **Music in two layers.** The fight tune adds instruments when the fish is strong. The driver ticks once per vertical blank, so it slows down at 50 Hz.
+
+## Where it cheats
+
+- The CPU's time is an estimate: a cost per polygon, vertex and packet, not an emulated processor.
+- Graphics time ignores memory page breaks and texture cache misses, which cost real games a lot.
+- The disc is not emulated. The movie's Huffman stage is replaced by the browser's own inflate.
+- Sound samples are synthesised in full quality and then packed, as a studio would have done.
+- The page can show the picture sharp, as composite video, or on a tube. That part is a modern shader, ported from `ps1-gfx`.

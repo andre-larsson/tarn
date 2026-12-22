@@ -1,0 +1,5 @@
+<script>
+const post=(p,b)=>fetch(p,{method:'POST',body:b});
+(async()=>{const c=document.createElement('canvas');const g=c.getContext('webgl2');const d=g&&g.getExtension('WEBGL_debug_renderer_info');
+await post('/log',g?('webgl2 '+g.getParameter(d?d.UNMASKED_RENDERER_WEBGL:g.RENDERER)+' float '+!!g.getExtension('EXT_color_buffer_float')):'no webgl2');await post('/done','');})();
+</script>

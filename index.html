@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tarn</title>
+<meta name="claude:search" content="Tarn is a playable 3D fishing game that looks, sounds and runs like a late-1990s console disc. You walk a Swedish forest lake, cast, work a lure, fight fish and fill a grandfather's logbook of eight species. It has wobbling low-poly graphics, a cabin with painted backgrounds, an intro movie and a workshop menu that explains every graphics trick. Also known as: PS1-style, retro low-poly angling game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A fishing game built the way a 1998 console game was: no depth buffer, two megabytes, thirty frames a second.">
+<link rel="stylesheet" href="/src/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231f4a4c'/%3E%3Cpath d='M16 5c5 4 6 12 0 22-6-10-5-18 0-22Z' fill='%23c8321e'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<main>
+  <div id="set">
+    <div id="window">
+      <canvas id="tv" width="640" height="480" tabindex="0" aria-label="Tarn, the game screen"></canvas>
+      <div id="cover">
+        <h1>Tarn</h1>
+        <p>Catch the eight fish in grandfather's logbook.</p>
+        <button type="button" id="power">Switch on</button>
+        <p id="state" role="status">Best with sound on.</p>
+      </div>
+    </div>
+    <div id="pad" aria-hidden="true">
+      <div class="sh"><b data-b="L1">L1</b><b data-b="START">Start</b><b data-b="R1">R1</b></div>
+      <div id="dpad"><i></i><i></i></div>
+      <div class="face"><b data-b="TRI" class="t"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3Z"/></svg></b><b data-b="SQ" class="s"><svg viewBox="0 0 24 24"><path d="M4 4H20V20H4Z"/></svg></b><b data-b="CIR" class="o"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg></b><b data-b="X" class="x"><svg viewBox="0 0 24 24"><path d="M4 4 20 20M20 4 4 20"/></svg></b></div>
+    </div>
+  </div>
+  <div id="help">
+    <dl id="keys">
+      <div><dt><kbd>Arrows</kbd> <kbd>WASD</kbd></dt><dd>Walk, aim, lean</dd></div>
+      <div><dt><kbd>X</kbd> <kbd>Space</kbd></dt><dd>Cast, reel, choose</dd></div>
+      <div><dt><kbd>C</kbd></dt><dd>Strike, twitch, use</dd></div>
+      <div><dt><kbd>Z</kbd></dt><dd>Run</dd></div>
+      <div><dt><kbd>V</kbd></dt><dd>View</dd></div>
+      <div><dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>Lure, reel speed</dd></div>
+      <div><dt><kbd>Enter</kbd></dt><dd>Start, pause</dd></div>
+      <div><dt><kbd>Gamepad</kbd></dt><dd>Works too</dd></div>
+    </dl>
+    <button type="button" id="full" hidden>Full screen</button>
+  </div>
+</main>
+<script>
+// Says on the page why the game cannot run, so a failure is never a black box.
+window.tarnFail = function (text) { document.getElementById('cover').hidden = false; document.getElementById('state').textContent = text; };
+addEventListener('error', function (e) {
+  if (window.tarn) return;
+  if (e.target && e.target.tagName === 'SCRIPT') { if (!/intro\.js$/.test(e.target.src)) tarnFail('Could not load ' + e.target.src.split('/').pop() + '. Reload the page.'); }
+  else if (e.message) tarnFail('The game stopped with an error: ' + e.message);
+}, true);
+addEventListener('load', function () { setTimeout(function () { if (!window.tarnReady) tarnFail('The game code did not start. Reload the page.'); }, 1500); });
+</script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

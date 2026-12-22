@@ -1,0 +1,139 @@
+<!DOCTYPE html><meta charset="utf-8"><canvas id="c" width="320" height="240"></canvas>
+<script type="module">
+// Path tracer for the cabin interior. Two cameras, day and night, 320 x 240.
+import { CAMS, ROOM } from '/src/game/cabin-data.js';
+const post = (p, b) => fetch(p, { method: 'POST', body: b }), log = (s) => post('/log', String(s));
+addEventListener('error', (e) => log('error ' + e.message));
+const TEXN = ['t_log', 't_floor', 't_rug', 't_plank', 'i_photo', 't_bark', 't_redwall', 'f_pike'];
+// box: [x0,y0,z0, x1,y1,z1, texture (-1 none), scale, r,g,b, group, emissive kind]
+// groups: 1 bed 2 stove 3 table 4 chair 5 bench 6 box 7 window 8 fire 0 room
+const B = [];
+const box = (a, b, t, s, c, g = 0, e = 0) => B.push([...a, ...b, t, s, ...c, g, e]);
+const W = [1, 1, 1], X = ROOM.x, Z = ROOM.z, H = ROOM.h;
+box([-X, -.1, -Z], [X, 0, Z], 1, .55, [.95, .9, .85]);                               // floor
+box([-X, H, -Z], [X, H + .1, Z], 3, .5, [.8, .62, .42]);                              // ceiling
+box([-X - .2, 0, -Z], [-X, H, Z], 0, .62, W); box([X, 0, -Z], [X + .2, H, Z], 0, .62, W);
+box([-X, 0, Z], [X, H, Z + .2], 0, .62, W);
+box([-X, 0, -Z - .2], [-1.0, H, -Z], 0, .62, W); box([.4, 0, -Z - .2], [X, H, -Z], 0, .62, W);  // wall with a window
+box([-1.0, 0, -Z - .2], [.4, .98, -Z], 0, .62, W); box([-1.0, 1.95, -Z - .2], [.4, H, -Z], 0, .62, W);
+box([-1.0, .98, -Z - .16], [.4, 1.95, -Z - .12], -1, 1, [.5, .6, .8], 7, 1);
+for (const [a, b] of [[[-1.05, .93, -Z - .02], [.45, 1.0, -Z + .05]], [[-1.05, 1.93, -Z - .02], [.45, 2.0, -Z + .05]], [[-1.05, .93, -Z - .02], [-.98, 2, -Z + .05]], [[.38, .93, -Z - .02], [.45, 2, -Z + .05]], [[-.33, .98, -Z - .08], [-.27, 1.95, -Z - .02]], [[-1, 1.44, -Z - .08], [.4, 1.48, -Z - .02]]]) box(a, b, -1, 1, [.82, .8, .72]);
+box([-1.05, 1.1, -Z + .02], [-.86, 2.02, -Z + .07], -1, 1, [.62, .12, .1]); box([.26, 1.1, -Z + .02], [.45, 2.02, -Z + .07], -1, 1, [.62, .12, .1]); // curtains
+for (const x of [-2.2, 0, 2.2]) box([x - .09, H - .2, -Z], [x + .09, H, Z], 5, .8, [.8, .7, .6]);
+box([-1.75, 0, -1.0], [1.35, .015, 1.0], 2, 1, W);                                       // rag rug (stretched to fit)
+// bed
+box([-3.45, .28, .15], [-2.4, .46, 2.2], 3, .5, [.8, .6, .42], 1); box([-3.42, .46, .2], [-2.42, .62, 2.1], -1, 1, [.75, .73, .68], 1);
+box([-3.43, .5, .18], [-2.38, .68, 1.5], 2, .9, [.55, .75, 1], 1); box([-3.3, .62, 1.62], [-2.55, .78, 2.05], -1, 1, [.88, .86, .8], 1);
+box([-3.47, 0, .1], [-2.36, .75, .16], 3, .5, [.7, .5, .35], 1); box([-3.47, 0, 2.18], [-2.36, 1.05, 2.25], 3, .5, [.7, .5, .35], 1);
+// stove, pipe, fire
+box([-3.3, 0.12, -2.35], [-2.65, .92, -1.65], -1, 1, [.045, .045, .05], 2); box([-3.36, .92, -2.41], [-2.59, .98, -1.59], -1, 1, [.06, .06, .065], 2);
+box([-3.4, 0, -2.45], [-2.45, .04, -1.45], -1, 1, [.3, .3, .32]); for (const [x, z] of [[-3.25, -2.3], [-2.75, -2.3], [-3.25, -1.75], [-2.75, -1.75]]) box([x, 0, z], [x + .06, .14, z + .06], -1, 1, [.04, .04, .04], 2);
+box([-3.08, .98, -2.1], [-2.92, H, -1.94], -1, 1, [.06, .06, .065], 2);
+box([-2.655, .36, -2.2], [-2.64, .66, -1.8], -1, 1, [1, .45, .12], 8, 2); for (const y of [.42, .5, .58]) box([-2.645, y, -2.2], [-2.625, y + .02, -1.8], -1, 1, [.03, .03, .03], 2);
+box([-3.15, .98, -2.0], [-2.98, 1.16, -1.83], -1, 1, [.1, .2, .42], 2);                    // kettle
+// table with lamp, logbook, mug
+box([-1.1, .7, -2.38], [.5, .75, -1.58], 3, .6, [1, .78, .55], 3); for (const x of [-1.05, .39]) for (const z of [-2.33, -1.7]) box([x, 0, z], [x + .07, .7, z + .07], 3, .5, [.8, .6, .42], 3);
+box([.12, .75, -2.12], [.3, .79, -1.94], -1, 1, [.55, .4, .12], 3); box([.16, .79, -2.08], [.26, .86, -1.98], -1, 1, [.6, .44, .14], 3);
+box([.17, .87, -2.07], [.25, 1.04, -1.99], -1, 1, [1, .72, .36], 3, 3);
+box([-.82, .755, -1.95], [-.56, .775, -1.7], -1, 1, [.9, .85, .7], 3); box([-.55, .755, -1.95], [-.29, .775, -1.7], -1, 1, [.9, .85, .7], 3); box([-.84, .75, -1.97], [-.27, .758, -1.68], -1, 1, [.3, .12, .08], 3);
+for (let k = 0; k < 6; k++) { box([-.79, .776, -1.92 + k * .036], [-.6 - (k % 3) * .02, .777, -1.915 + k * .036], -1, 1, [.15, .14, .2], 3); box([-.52, .776, -1.92 + k * .036], [-.33 - (k % 2) * .04, .777, -1.915 + k * .036], -1, 1, [.15, .14, .2], 3); }
+box([-.12, .75, -1.86], [-.03, .85, -1.77], -1, 1, [.75, .2, .15], 3);
+// chair
+box([-.55, .42, -1.42], [-.1, .46, -.98], 3, .5, [.55, .7, .55], 4); for (const x of [-.54, -.16]) for (const z of [-1.41, -1.04]) box([x, 0, z], [x + .05, z > -1.2 ? .98 : .42, z + .05], 3, .5, [.5, .65, .5], 4);
+box([-.54, .72, -1.03], [-.11, .8, -1.0], 3, .5, [.5, .65, .5], 4); box([-.54, .88, -1.03], [-.11, .98, -1.0], 3, .5, [.5, .65, .5], 4);
+// workbench with tackle box, vice, jars
+box([.2, .82, 1.85], [2.3, .9, 2.46], 3, .6, [1, .8, .58], 5); for (const x of [.25, 2.17]) box([x, 0, 1.92], [x + .09, .82, 2.4], 3, .5, [.7, .52, .36], 5);
+box([.25, .3, 1.95], [2.25, .34, 2.42], 3, .5, [.7, .52, .36], 5); box([.4, .34, 2.0], [.85, .62, 2.35], -1, 1, [.12, .28, .2], 5); box([1.4, .34, 2.0], [1.75, .55, 2.35], 5, 1, W, 5);
+box([1.0, .9, 1.98], [1.5, 1.1, 2.24], -1, 1, [.55, .07, .05], 5); box([1.0, 1.1, 1.97], [1.5, 1.13, 2.25], -1, 1, [.7, .1, .07], 5); box([1.2, 1.13, 2.08], [1.3, 1.17, 2.14], -1, 1, [.6, .6, .6], 5);
+[[.42, .15, .2, .5], [.56, .5, .35, .1], [.7, .12, .4, .22], [1.75, .6, .5, .2], [1.9, .2, .25, .5]].forEach(([x, r, g, b]) => box([x, .9, 2.2], [x + .1, 1.06, 2.32], -1, 1, [r, g, b], 5));
+// chest under the coats, by the door
+box([2.65, 0, -2.4], [3.4, .5, -1.7], 3, .5, [.65, .42, .3], 6); box([2.62, .5, -2.43], [3.43, .56, -1.67], 3, .5, [.75, .5, .36], 6); for (const x of [2.8, 3.15]) box([x, 0, -1.705], [x + .06, .57, -1.66], -1, 1, [.1, .1, .1], 6);
+// door, coats, rods
+box([X - .06, 0, -.5], [X + .01, 2.0, .5], 6, .5, [.32, .75, .5]); box([X - .08, 0, -.58], [X, 2.08, -.5], -1, 1, [.6, .56, .46]); box([X - .08, 0, .5], [X, 2.08, .58], -1, 1, [.6, .56, .46]); box([X - .08, 2, -.58], [X, 2.08, .58], -1, 1, [.6, .56, .46]); box([X - .12, .98, -.42], [X - .06, 1.02, -.3], -1, 1, [.7, .55, .2]);
+box([X - .05, 1.72, -2.2], [X, 1.8, -.9], 3, .5, [.7, .5, .35]); box([X - .22, .85, -1.45], [X - .05, 1.72, -1.05], -1, 1, [.62, .5, .08]); box([X - .2, 1.0, -2.05], [X - .05, 1.72, -1.7], -1, 1, [.1, .16, .24]);
+for (const [x, h] of [[2.75, 2.2], [2.95, 2.05], [3.15, 2.3]]) box([x, 0, 2.38], [x + .025, h, 2.405], -1, 1, [.35, .16, .08]);
+// photograph, stuffed fish, shelf with books, clock
+box([-1.0, 1.25, Z - .03], [-.4, 1.85, Z + .01], 4, 1, W); box([-1.06, 1.19, Z - .02], [-.34, 1.91, Z + .01], -1, 1, [.14, .08, .05]);
+box([.55, 1.45, Z - .03], [2.05, 2.0, Z + .01], 3, .7, [.55, .36, .24]); box([.62, 1.5, Z - .05], [1.98, 1.95, Z - .045], 7, 1, W);
+box([-X, 1.45, .4], [-X + .22, 1.49, 1.9], 3, .5, [.8, .58, .4]);
+[[.42, .16, .1, .1], [.5, .1, .2, .3], [.59, .3, .25, .1], [.68, .12, .25, .14], [.76, .4, .32, .2], [.86, .2, .1, .25], [.95, .12, .14, .2], [1.5, .5, .4, .25]].forEach(([z, r, g, b], i) => box([-X + .02, 1.49, z], [-X + .18, 1.7 + (i * 37 % 5) * .02, z + (i === 7 ? .25 : .075)], -1, 1, [r, g, b]));
+
+const FS = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2DArray;
+const int N=${B.length}; uniform vec4 b0[N]; uniform vec4 b1[N]; uniform vec4 b2[N]; uniform vec2 b3[N];
+uniform sampler2DArray tx; uniform sampler2D prev; uniform vec3 cp; uniform vec2 ang; uniform float frame, night; uniform int mode;
+layout(location=0) out vec4 o; uint s;
+float rnd(){ s^=s<<13; s^=s>>17; s^=s<<5; return float(s)*2.3283064e-10; }
+bool hit(vec3 ro, vec3 rd, out float t, out int id, out vec3 n){
+  t=1e9; id=-1; vec3 inv=1./rd;
+  for(int i=0;i<N;i++){ vec3 a=(b0[i].xyz-ro)*inv, b=(b1[i].xyz-ro)*inv, mn=min(a,b), mx=max(a,b); float t0=max(max(mn.x,mn.y),mn.z), t1=min(min(mx.x,mx.y),mx.z);
+    if(t1>max(t0,0.)&&t0>1e-4&&t0<t){
+      if(b0[i].w==7.){ vec3 p=ro+rd*t0; vec2 q=(p.xy-b0[i].xy)/(b1[i].xy-b0[i].xy); vec3 k=textureLod(tx,vec3(q.x,1.-(.1+q.y*.8),7.),0.).rgb; if(min(k.r,k.b)-k.g>.03) continue; }
+      t=t0; id=i; n=-sign(rd)*step(mn.yzx,mn.xyz)*step(mn.zxy,mn.xyz); } }
+  return id>=0; }
+vec3 albedo(int i, vec3 p, vec3 n){
+  vec3 c=b2[i].xyz; float t=b0[i].w; if(t<0.) return c;
+  vec3 q=p-b0[i].xyz, sz=b1[i].xyz-b0[i].xyz; vec2 uv;
+  if(t==4.||t==7.||(t==2.&&b1[i].w==1.)){ vec3 r=q/sz; uv=abs(n.y)>.5?vec2(r.z,r.x):vec2(r.x,1.-r.y); if(t==7.) uv.y=1.-(.1+r.y*.8); }
+  else { float k=b1[i].w; uv=abs(n.y)>.5?p.xz*k:abs(n.x)>.5?vec2(p.z,-p.y)*k:vec2(p.x,-p.y)*k; if(t==1.) uv=p.xz*k; if(t==3.&&sz.x<sz.z&&abs(n.y)>.5) uv=uv.yx; }
+  vec3 a=t==7.?textureLod(tx,vec3(uv,t),0.).rgb:texture(tx,vec3(uv,t)).rgb; return pow(a,vec3(2.2))*c; }
+vec3 emit(int i, vec3 p, vec3 rd){ float e=b3[i].y; if(e<.5) return vec3(0);
+  if(e<1.5){ float h=clamp((p.y-.98)/.97,0.,1.); return mix(vec3(1.5,2.4,1.6),vec3(3.6,5.2,7.6),h)*(night>.5?.012:1.5); }
+  if(e<2.5){ float f=.6+.4*sin(p.z*40.+p.y*25.)*sin(p.y*31.); return vec3(9.,3.1,.7)*(night>.5?1.:.5)*f; }
+  return night>.5?vec3(58.,31.,11.):vec3(.9,.8,.6); }
+void main(){
+  ivec2 px=ivec2(gl_FragCoord.xy); s=uint(px.x*1973+px.y*9277)+uint(frame)*26699u|1u; for(int i=0;i<4;i++) rnd();
+  vec2 jit=mode==1?vec2(.5):vec2(rnd(),rnd()); vec3 d=normalize(vec3((float(px.x)+jit.x-160.)/280.,(float(px.y)+jit.y-120.)/280.,1.));
+  float cy=cos(ang.x), sy=sin(ang.x), c=cos(ang.y), sn=sin(ang.y);
+  vec3 R=vec3(cy,0,-sy), D=vec3(-sn*sy,-c,-sn*cy), F=vec3(sy*c,-sn,cy*c);
+  vec3 rd=normalize(R*d.x+D*d.y+F*d.z), ro=cp, col=vec3(0), th=vec3(1); float t; int id; vec3 n;
+  if(mode==1){ if(hit(ro,rd,t,id,n)) o=vec4(b3[id].x/255.,0,0,1); else o=vec4(0,0,0,1); return; }
+  for(int b=0;b<7;b++){
+    if(!hit(ro,rd,t,id,n)) break;
+    vec3 p=ro+rd*t; vec3 e=emit(id,p,rd); col+=th*(b==0?min(e,vec3(2.2)):e);
+    if(b3[id].y>.5) break;
+    vec3 a=albedo(id,p,n); th*=a;
+    ro=p+n*1e-3;
+    // Aim part of the light rays straight at the lamp, the fire or the window.
+    vec3 L[3]; L[0]=vec3(.21+(rnd()-.5)*.08,.95+(rnd()-.5)*.16,-2.03+(rnd()-.5)*.08); L[1]=vec3(-2.635,.36+rnd()*.3,-2.2+rnd()*.4); L[2]=vec3(-1.+rnd()*1.4,.98+rnd()*.97,-2.61);
+    vec3 E[3]; E[0]=(night>.5?vec3(58.,31.,11.):vec3(.9,.8,.6))*.036; E[1]=vec3(9.,3.1,.7)*(night>.5?1.:.5)*.6*.12; E[2]=vec3(2.6,3.9,4.8)*(night>.5?.012:1.5)*1.36;
+    for(int k=0;k<3;k++){ vec3 v=L[k]-ro; float r2=dot(v,v), r=sqrt(r2); v/=r; float ln=k==0?.6:k==1?max(0.,-v.x):max(0.,-v.z*1.)*step(v.z,0.); if(k==1) ln=max(0.,-v.x); 
+      float nl=dot(n,v); if(nl>0.&&ln>0.){ float t2; int i2; vec3 n2; hit(ro,v,t2,i2,n2); if(i2>=0&&(b3[i2].y>.5||t2>r-.08)) col+=th*E[k]*nl*ln/(r2*3.14159); } }
+    // Sun through the window, by day.
+    if(night<.5){ vec3 v=normalize(vec3(-.42,.75,-.72)+(vec3(rnd(),rnd(),rnd())-.5)*.03); float nl=dot(n,v); if(nl>0.){ float t2; int i2; vec3 n2; hit(ro,v,t2,i2,n2); if(i2>=0&&b3[i2].y>.5&&b3[i2].y<1.5) col+=th*vec3(9.,7.6,5.4)*nl/3.14159*1.6; } }
+    float u=rnd()*6.28318, v=rnd(), q=sqrt(v); vec3 w=abs(n.y)<.9?vec3(0,1,0):vec3(1,0,0), x=normalize(cross(w,n)), y=cross(n,x);
+    rd=normalize(x*cos(u)*q+y*sin(u)*q+n*sqrt(1.-v));
+    // The next hit on an emitter was already counted by the aimed rays.
+    float t3; int i3; vec3 n3; if(hit(ro,rd,t3,i3,n3)&&b3[i3].y>.5) break;
+  }
+  vec4 pv=texelFetch(prev,px,0); o=vec4(pv.rgb+min(col,vec3(24.)),pv.a+1.); }`;
+const g = document.getElementById('c').getContext('webgl2', { preserveDrawingBuffer: true });
+g.getExtension('EXT_color_buffer_float');
+const sh = (t, s) => { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS)) log(g.getShaderInfoLog(x)); return x; };
+const P = g.createProgram(); g.attachShader(P, sh(g.VERTEX_SHADER, '#version 300 es\nvoid main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.-1.,0,1); }')); g.attachShader(P, sh(g.FRAGMENT_SHADER, FS)); g.linkProgram(P);
+if (!g.getProgramParameter(P, g.LINK_STATUS)) await log(g.getProgramInfoLog(P));
+g.useProgram(P); const U = (n) => g.getUniformLocation(P, n);
+const pack = (f) => new Float32Array(B.flatMap(f));
+g.uniform4fv(U('b0'), pack((b) => [b[0], b[1], b[2], b[6]])); g.uniform4fv(U('b1'), pack((b) => [b[3], b[4], b[5], b[7]])); g.uniform4fv(U('b2'), pack((b) => [b[8], b[9], b[10], 0])); g.uniform2fv(U('b3'), pack((b) => [b[11], b[12]]));
+const ta = g.createTexture(); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D_ARRAY, ta); g.texStorage3D(g.TEXTURE_2D_ARRAY, 9, g.RGBA8, 512, 512, TEXN.length);
+for (let i = 0; i < TEXN.length; i++) { const im = new Image(); im.src = `/assets-src/raw/${TEXN[i]}.png`; await im.decode(); const c = new OffscreenCanvas(512, 512), x = c.getContext('2d'); x.drawImage(im, 0, 0, 512, 512); g.texSubImage3D(g.TEXTURE_2D_ARRAY, 0, 0, 0, i, 512, 512, 1, g.RGBA, g.UNSIGNED_BYTE, x.getImageData(0, 0, 512, 512)); }
+g.generateMipmap(g.TEXTURE_2D_ARRAY); g.uniform1i(U('tx'), 1); g.uniform1i(U('prev'), 0); g.activeTexture(g.TEXTURE0);
+const FB = [0, 1].map(() => { const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, 1, g.RGBA32F, 320, 240); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.NEAREST); const f = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0); return { t, f }; });
+g.viewport(0, 0, 320, 240);
+const spp = +(new URLSearchParams(location.search).get('spp') || 3000);
+for (let c = 0; c < CAMS.length; c++) {
+  const C = CAMS[c]; g.uniform3f(U('cp'), C.x, C.y, C.z); g.uniform2f(U('ang'), C.yaw * Math.PI / 2048, C.pitch * Math.PI / 2048);
+  const read = (type, A) => { g.readPixels(0, 0, 320, 240, g.RGBA, type, A); return A; };
+  g.bindFramebuffer(g.FRAMEBUFFER, FB[0].f); g.bindTexture(g.TEXTURE_2D, FB[1].t); g.uniform1i(U('mode'), 1); g.drawArrays(g.TRIANGLES, 0, 3);
+  const ids = read(g.FLOAT, new Float32Array(320 * 240 * 4)); await post(`/cabin_ids${c}.bin`, Uint8Array.from({ length: 76800 }, (_, i) => Math.round(ids[i * 4] * 255)));
+  g.uniform1i(U('mode'), 0);
+  for (const night of [0, 1]) {
+    g.uniform1f(U('night'), night); for (const f of FB) { g.bindFramebuffer(g.FRAMEBUFFER, f.f); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); }
+    for (let k = 0; k < spp; k++) { g.uniform1f(U('frame'), k + 1); g.bindFramebuffer(g.FRAMEBUFFER, FB[k & 1].f); g.bindTexture(g.TEXTURE_2D, FB[(k + 1) & 1].t); g.drawArrays(g.TRIANGLES, 0, 3); if (k % 40 === 39) { g.finish(); await new Promise((r) => setTimeout(r)); } }
+    g.bindFramebuffer(g.FRAMEBUFFER, FB[(spp - 1) & 1].f);
+    await post(`/cabin_${c}_${night ? 'night' : 'day'}.f32`, read(g.FLOAT, new Float32Array(320 * 240 * 4)));
+    await log(`camera ${c} ${night ? 'night' : 'day'}: ${spp} samples, gl error ${g.getError()}`);
+  }
+}
+await post('/done', '');
+</script>

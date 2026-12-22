@@ -1,0 +1,82 @@
+// The eight entries in grandfather's logbook.
+//
+// where(i, d, z): how much a fish likes a place. i is the spoke of the lake
+// (0..63), d metres from the shore, z depth in metres. hour(h) likewise.
+
+const near = (i, c, w) => { let d = Math.abs(i - c); d = Math.min(d, 64 - d); return Math.max(0, 1 - (d / w) ** 2); };
+const span = (h, a, b, soft = 1.5) => {
+  const x = b < a && h < a - soft ? h + 24 : h, e = b < a ? b + 24 : b;
+  if (x >= a && x <= e) return 1;
+  return Math.max(0, 1 - (x < a ? a - x : x - e) / soft);
+};
+const deep = (z, a) => Math.max(0, Math.min(1, (z - a) / 1.5));
+
+export const LURES = [
+  { id: 'spinner', name: 'Spinner', sink: 0.55, run: 0.9, cast: 0.95, note: 'Flashes when reeled. Sinks slowly.' },
+  { id: 'spoon', name: 'Spoon', sink: 0.8, run: 1.6, cast: 1.1, note: 'Heavy, casts far. Wobbles deeper.' },
+  { id: 'plug', name: 'Plug', sink: -0.35, run: 1.9, cast: 1, note: 'Floats at rest. Dives when reeled.' },
+  { id: 'jig', name: 'Jig', sink: 1.2, run: 99, cast: 1.05, note: 'Drops to the bottom. Hop it along.' },
+  { id: 'worm', name: 'Float & worm', sink: 0.9, run: 0, cast: 0.8, note: 'Cast, wait, and watch the float.' },
+  { id: 'red', name: 'The red spoon', sink: 1.3, run: 5, cast: 1.1, note: 'He made two. She has the other one.' },
+];
+
+export const SPECIES = [
+  {
+    id: 'perch', place: 'By the jetty', when: 'daytime', use: 'spinner', spoke: 32, name: 'Perch', sv: 'Abborre', kg: [0.15, 0.45, 1.9], cm: 38, pull: 0.85, speed: 1.6, runs: 0.8, jump: 0,
+    lures: { spinner: 1, jig: 0.9, worm: 0.6, spoon: 0.4, plug: 0.25 }, band: [0.5, 1.15], zone: [0.3, 1], twitch: 1, pause: 0.3,
+    where: (i, d) => Math.max(near(i, 32, 7), near(i, 13, 5) * 0.8, 0.25) * (d < 16 ? 1 : 0.4), hour: (h) => span(h, 6, 20),
+    hint: 'Always about the jetty, by daylight. A spinner at a steady pace, and a twitch now and then to annoy it.',
+  },
+  {
+    id: 'roach', place: 'Shallow water', when: 'daytime', use: 'float & worm', spoke: 13, name: 'Roach', sv: 'Mört', kg: [0.08, 0.3, 1.1], cm: 40, pull: 0.7, speed: 1.3, runs: 0.7, jump: 0,
+    lures: { worm: 1, spinner: 0.12, jig: 0.08 }, band: [0, 0.2], zone: [0, 1], twitch: -1, pause: 0,
+    where: (i, d) => Math.max(near(i, 32, 7), near(i, 13, 7) * 0.7, 0.2) * (d < 18 ? 1 : 0.5), hour: (h) => span(h, 5, 21),
+    hint: 'Float and worm, anywhere shallow. It nibbles first. Do not strike until the float goes under and stays there.',
+  },
+  {
+    id: 'bream', place: 'South shore', when: 'evening', use: 'float & worm', spoke: 47, name: 'Bream', sv: 'Braxen', kg: [0.6, 1.6, 4.6], cm: 35, pull: 0.62, speed: 0.9, runs: 0.6, jump: 0,
+    lures: { worm: 1, jig: 0.08 }, band: [0, 0.15], zone: [0.4, 1], twitch: -1, pause: 0,
+    where: (i, d) => near(i, 47, 9) * (d > 5 ? 1 : 0.3), hour: (h) => Math.max(span(h, 18, 2), span(h, 4, 7) * 0.8, 0.12),
+    hint: 'Off the south shore after supper, over mud. Worm. Heavy as a wet coat and about as lively.',
+  },
+  {
+    id: 'tench', place: 'By the lilies', when: 'early morning', use: 'float & worm', spoke: 40, name: 'Tench', sv: 'Sutare', kg: [0.5, 1.4, 3.4], cm: 36, pull: 1.05, speed: 1.2, runs: 1.2, jump: 0,
+    lures: { worm: 1, jig: 0.1 }, band: [0, 0.15], zone: [0.3, 1], twitch: -1, pause: 0,
+    where: (i, d) => near(i, 40, 5.5) * (d < 15 ? 1.6 : 0.3), hour: (h) => Math.max(span(h, 3.5, 8, 2), 0.08),
+    hint: 'By the water lilies, before breakfast. Lay the worm beside the pads and sit still, if you can.',
+  },
+  {
+    id: 'trout', place: 'At the stream', when: 'morning', use: 'spinner', spoke: 55, name: 'Brown trout', sv: 'Öring', kg: [0.35, 1.1, 4.2], cm: 42, pull: 1.1, speed: 2.4, runs: 1.1, jump: 1,
+    lures: { spinner: 1, spoon: 0.8, worm: 0.35, plug: 0.3 }, band: [1.2, 2.1], zone: [0, 0.6], twitch: 0.2, pause: 0, rain: 1.6,
+    where: (i, d) => Math.max(near(i, 55, 6.5), near(i, 1, 4) * 0.4) * (d < 20 ? 1 : 0.4), hour: (h) => Math.max(span(h, 4, 10), span(h, 19, 22) * 0.6, 0.2),
+    hint: 'Where the stream comes in, mornings or in rain. Reel fast. When it jumps, lower the rod to it, or say goodbye.',
+  },
+  {
+    id: 'pike', place: 'In the reeds', when: 'daytime', use: 'plug', spoke: 23, name: 'Pike', sv: 'Gädda', kg: [1, 3.1, 11.5], cm: 50, pull: 0.95, speed: 2, runs: 1, jump: 0.45,
+    lures: { plug: 1, spoon: 0.9, spinner: 0.45, jig: 0.2 }, band: [0.5, 1.6], zone: [0.1, 0.9], twitch: 0.7, pause: 1,
+    where: (i, d) => Math.max(near(i, 23, 7), near(i, 47, 4) * 0.6, 0.06) * (d < 14 ? 1 : 0.4), hour: (h) => Math.max(span(h, 7, 21) * 0.8, 0.15),
+    hint: 'Stands in the reeds on the north-west side. Plug or spoon. Reel, stop, reel. It takes when you stop.',
+  },
+  {
+    id: 'zander', place: 'Deep water', when: 'after dusk', use: 'jig', spoke: 12, name: 'Zander', sv: 'Gös', kg: [0.8, 2.3, 7.8], cm: 48, pull: 0.9, speed: 1.5, runs: 0.9, jump: 0,
+    lures: { jig: 1, plug: 0.45, spoon: 0.3 }, band: [0, 0.75], zone: [0.65, 1], twitch: 1, pause: 0.7,
+    where: (i, d, z) => deep(z, 2.6), hour: (h) => Math.max(span(h, 19, 3), 0.06),
+    hint: 'Deep water, last light and later. Jig on the bottom: hop, let it fall, hop. It takes on the fall.',
+  },
+  {
+    id: 'berta', place: 'Under the cliff', when: 'evening', use: 'red spoon', spoke: 7, name: 'Old Berta', sv: 'Gammelgäddan', kg: [19.4, 19.4, 19.4], cm: 47, pull: 0.82, speed: 1.9, runs: 1.25, jump: 0.5,
+    lures: { red: 1 }, band: [0.4, 1.2], zone: [0.45, 1], twitch: 0.4, pause: 1,
+    where: (i, d, z) => near(i, 7.5, 6) * deep(z, 4), hour: (h) => span(h, 18.5, 23.5, 1),
+    hint: 'Under the cliff, in the deep hole, evenings. She has my red spoon. 1971. I was not ready.',
+  },
+];
+export const byId = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
+export const lengthOf = (s, kg) => Math.round(s.cm * Math.cbrt(kg) * (s.id === 'berta' ? 1.02 : 1));
+
+// What to try next: the missing page that fits the hour best.
+export function nextPage(sim) {
+  const left = SPECIES.filter((s) => !sim.log[s.id] && (s.id !== 'berta' || sim.flags.red));
+  if (!left.length) return null;
+  const s = left.reduce((a, b) => (b.hour(sim.hour) > a.hour(sim.hour) + 0.05 ? b : a));
+  return { s, now: s.hour(sim.hour) > 0.4 };
+}

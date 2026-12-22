@@ -1,0 +1,18 @@
+node_modules
+dist
+*.local
+*.log
+.DS_Store
+.vscode/*
+.idea
+
+.env
+.env.*
+!.env.example
+
+# Large frames made by tools/render, can be made again
+assets-src/render
+
+# 87 MB of source pictures. Only tools/pack-textures.py and tools/render need them;
+# the packed textures are in src/data. Keep a copy: they cannot be made again exactly.
+assets-src/raw

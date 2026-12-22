@@ -1,0 +1,401 @@
+// Everything that is neither the lake nor the cabin: logos, menus, books.
+
+import { TEX, INK_CLUT } from '../lib/tex.js';
+import { OT, OT_TOTAL, rgb } from '../lib/gfx.js';
+import { envAt } from './env.js';
+import { Builder } from './world.js';
+import * as W from './world.js';
+import { drawFish, drawLure } from './actor.js';
+import { PAD, Sim } from './sim.js';
+import { SPECIES, LURES, nextPage } from './species.js';
+import { Menu, COL } from './ui.js';
+import { Play, clock, goal } from './play.js';
+import { Cabin } from './cabin.js';
+import { Movie } from './movie.js';
+import { Bot, PLAN } from './bot.js';
+
+const M = 128;
+const flatEnv = (tint = 0x808080) => ({ top: 0, hor: 0, fog: 0, near: 1e6, far: 2e6, tint, lamp: 0, dirs: [-1800, -2600, -2400, 3000, -800, 1500, 0, 4096, 0], cols: [150, 150, 146, 40, 50, 70, 20, 18, 16], back: [44, 46, 54] });
+const kgText = (kg) => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toFixed(kg < 10 ? 2 : 1)} kg`);
+
+// --- Power on -----------------------------------------------------------------------
+// The studio logo is also the loading screen: one sound sample is packed per
+// frame while the spoon turns, and nobody notices the wait.
+export class Boot {
+  constructor(game) { this.game = game; this.t = 0; }
+  step(inp) {
+    this.t++;
+    const S = this.game.snd, more = S.loadNext();
+    if (this.t === 46 && S.S.bell) { S.fx('bell', { vol: 0.4, pitch: 0.5 }); S.fx('bell', { vol: 0.3, pitch: 0.75 }); }
+    if (this.t === 62 && S.S.bell) S.fx('bell', { vol: 0.3, pitch: 1.12 });
+    if (!more && this.t > 60 && (this.t > 130 || inp.any)) this.game.go(new CardCheck(this.game));
+  }
+  draw() {
+    const { g, sc, ui, t } = Object.assign({ t: this.t }, { g: this.game.g, sc: this.game.sc, ui: this.game.ui }), k = Math.min(1, t / 40);
+    sc.setEnv(flatEnv(), t < 2); g.gte.H = 280; g.clearColor = 0;
+    Object.assign(sc.cam, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }); sc.cam.update();
+    drawLure(sc, 'red', 0, -26 - ((1 - k) ** 2 * 200) | 0, 210, t * 74, { roll: 1024, s: 9200, noFog: true });
+    if (t > 34) {
+      const s = 'A403', c = Math.min(1, (t - 34) / 24), W2 = [...s].reduce((a, ch) => a + ui.width(ch, true) + 4, -4); let x = 160 - (W2 >> 1);
+      [...s].forEach((ch, i) => { const v = Math.max(0, Math.min(1, c * 2.4 - i * 0.14)); if (v > 0) ui.text(ch, x, 142 + Math.round((1 - v) * 10), { big: true, color: rgb(130 * v, 140 * v, 150 * v) }); x += ui.width(ch, true) + 4; });
+      if (t > 66) ui.text('a very small software house', 160, 170, { align: 1, color: rgb(70, 78, 88) });
+    }
+  }
+}
+
+// --- Memory card -----------------------------------------------------------------------
+export class CardCheck {
+  constructor(game) { this.game = game; this.t = 0; this.state = ''; }
+  step(inp) {
+    this.t++;
+    if (this.t === 24) { this.state = this.game.card.check(); this.game.save = this.state === 'ok' ? this.game.card.read() : null; }
+    if (this.t > (this.state === 'none' ? 130 : 66) || (this.t > 34 && inp.any)) this.game.go(this.game.assets.film ? new MovieScreen(this.game) : new Title(this.game));
+  }
+  draw() {
+    const ui = this.game.ui, st = this.state; this.game.g.clearColor = 0;
+    ui.window(40, 84, 240, 70, { solid: true, title: 'Memory card' });
+    if (!st) { ui.text('Checking slot 1' + '.'.repeat((this.t >> 3) & 3), 56, 104); ui.text('Do not remove the memory card.', 56, 124, { color: COL.dim }); } else if (st === 'ok') { this.game.cardIcon(56, 106, this.t); ui.text('Save data found.', 84, 104); ui.text(`Day ${this.game.save.day}, ${Object.keys(this.game.save.log).length} of 8 fish`, 84, 120, { color: COL.gold }); } else if (st === 'empty') { ui.text('No save data yet.', 56, 104); ui.text('A new game takes 1 block.', 56, 120, { color: COL.dim }); } else { ui.text('No memory card.', 56, 104, { color: COL.hot }); ui.wrap('This browser does not allow saving here. You can still play.', 210).forEach((l, i) => ui.text(l, 56, 118 + i * 13, { color: COL.dim })); }
+  }
+}
+
+export class MovieScreen {
+  constructor(game) { this.game = game; this.m = new Movie(game.assets.film); this.noFade = true; game.snd.play(null); }
+  // Runs outside the normal frame: no polygons, just the decoder.
+  custom(inp) {
+    const G = this.game;
+    if (inp.hit(PAD.START) || inp.hit(PAD.X) || inp.hit(PAD.CIR) || this.m.done) { G.snd.beds({}); G.snd.spu.stopTag(6); G.reload(); G.go(new Title(G), true); return 2; }
+    return this.m.frame(G.gpu, G.snd);
+  }
+}
+
+// --- Title --------------------------------------------------------------------------------
+const SHOTS = [[[-44, 2.1, 6], [-36, 2.3, 3], 1100, 1000], [[-6, 1.4, -14], [-1, 1.6, -10], 3300, 3420], [[-20, 0.7, 15], [-15, 0.8, 13], 1500, 1320], [[12, 6, -6], [6, 4.4, -4], 3000, 2900]];
+export function lakeShot(game, t, hour, cloud = 0) {
+  const sc = game.sc, n = 420, s = SHOTS[((t / n) | 0) % SHOTS.length], k = (t % n) / n, mix = (a, b) => a + (b - a) * k;
+  sc.setEnv(envAt(hour, cloud), t % n < 2 || game.fresh); game.fresh = false; game.g.gte.H = 280;
+  Object.assign(sc.cam, { x: mix(s[0][0], s[1][0]) * M | 0, y: -mix(s[0][1], s[1][1]) * M | 0, z: mix(s[0][2], s[1][2]) * M | 0, yaw: mix(s[2], s[3]) | 0, pitch: 70, roll: 0 });
+  sc.outdoor({});
+  const e = Math.min(t % n, n - 1 - (t % n)); return e < 14 && t > 14 ? 1 - e / 14 : 0;
+}
+
+export class Title {
+  constructor(game) { this.game = game; this.t = 0; this.idle = 0; this.menu = null; game.fresh = true; }
+  open() {
+    const G = this.game, has = !!G.save; this.sure = false;
+    this.menu = new Menu(() => [
+      ...(has ? [{ label: `Continue (day ${G.save.day})`, act: () => G.startGame(G.save) }] : []),
+      { label: 'New game', act: () => { if (has) this.ask(); else G.newGame(); } },
+      { label: 'Options', act: () => G.overlay(new Options(G)) },
+      { label: 'Graphics workshop', act: () => G.overlay(new Workshop(G)) },
+      ...(G.assets.film ? [{ label: 'Watch the intro', act: () => G.go(new MovieScreen(G)) }] : []),
+    ]);
+  }
+  ask() { const G = this.game; this.sure = true; this.menu = new Menu([{ label: 'Keep my save', act: () => this.open() }, { label: 'Start over', act: () => G.newGame() }]); }
+  step(inp) {
+    this.t++; this.idle = inp.any ? 0 : this.idle + 1;
+    const S = this.game.snd; S.play('title'); S.beds({ lap: 0.12, wind: 0.05 });
+    if (!this.menu) { if (inp.hit(PAD.START) || inp.hit(PAD.X)) { S.fx('ok'); this.open(); } } else { if (inp.hit(PAD.CIR)) { if (this.sure) this.open(); else this.menu = null; S.fx('move'); return; } this.menu.step(inp, S); }
+    if (this.idle > 30 * 26) this.game.go(new Demo(this.game));
+  }
+  draw() {
+    const { game: G, t } = this, ui = G.ui, g = G.g, f = lakeShot(G, t, 4.5 + ((t / 2600) % 3), 0);
+    if (G.hideHud) return;
+    const k = Math.min(1, t / 40), y = 26 - Math.round((1 - k) ** 2 * 100);
+    g.sprite(TEX.logo, 32, y, { z: 5 });
+    // A glint: the same letters again, added on top through a moving window.
+    const gx = (t * 5) % 520; if (gx < 256) g.sprite(TEX.logo, 32 + gx, y, { u: gx, w: Math.min(14, 256 - gx), semi: 2, z: 3, color: rgb(90, 90, 90) });
+    ui.text('Eight fish. One of them remembers.', 160, 104, { align: 1, color: rgb(214, 206, 184) });
+    if (!this.menu) { if ((t >> 4) & 1 || t < 30) ui.text(ui.keys ? 'PRESS ENTER' : 'PRESS START', 160, 164, { big: true, align: 1 }); ui.text('1998 A403', 160, 212, { align: 1, color: rgb(140, 142, 144) }); } else {
+      const n = this.menu.list.length, top = this.sure ? 34 : 0, h = n * 17 + 16 + top; ui.window(58, 126, 204, h); this.menu.draw(ui, 70, 135 + top, 180, { step: 17 });
+      if (this.sure) ['A new game replaces your save', `from day ${G.save.day}, ${Object.keys(G.save.log).length} of 8 fish.`].forEach((l, i) => ui.text(l, 74, 135 + i * 14, { color: COL.gold }));
+    }
+    return f;
+  }
+}
+
+// The attract mode: the computer fishes until somebody picks up the controller.
+let demoAt = 0;
+export class Demo {
+  constructor(game) {
+    const id = ['pike', 'trout', 'perch', 'zander'][demoAt++ % 4], sim = new Sim(1234 + demoAt * 77);
+    this.game = game; this.t = 0; sim.hour = PLAN[id].hour; sim.day = 1; Bot.stand(sim, id);
+    this.play = new Play(game, sim, { demo: true }); this.bot = new Bot({ f: () => sim.rng.f(), range: (a, b) => sim.rng.range(a, b), int: (n) => sim.rng.int(n) }, 0.85, id);
+  }
+  step(inp) {
+    this.t++;
+    if (inp.any || this.t > 30 * 75) { this.game.snd.play(null); this.game.go(new Title(this.game)); return; }
+    this.play.step({ pad: this.bot.pad(this.play.sim), x: 0, y: 0, hit: () => false, has: () => false });
+  }
+  draw() { this.play.draw(); }
+}
+
+// --- Story ----------------------------------------------------------------------------------
+export class Story {
+  constructor(game, pages, next, o = {}) { this.game = game; this.pages = pages; this.next = next; this.at = 0; this.n = 0; this.o = o; this.t = 0; game.snd.play(o.music || 'night'); game.snd.beds({ wind: 0.1 }); }
+  step(inp) {
+    this.t++;
+    const s = this.pages[this.at];
+    if (inp.hit(PAD.START)) { this.next(); return; }
+    if (this.n < s.length) { this.n += 0.9; if (inp.hit(PAD.X)) this.n = s.length; else if ((this.n | 0) % 4 === 0) this.game.snd.fx('tick', { vol: 0.05, pitch: 1.4, rev: false }); } else if (inp.hit(PAD.X)) { this.at++; this.n = 0; this.game.snd.fx('page', { vol: 0.4 }); if (this.at >= this.pages.length) { this.at = this.pages.length - 1; this.n = 1e4; this.next(); } }
+  }
+  draw() {
+    const G = this.game, g = G.g, ui = G.ui; g.clearColor = rgb(10, 9, 12);
+    const k = Math.min(1, this.t / 50), v = 128 * k | 0; g.image(TEX.photo, 26, 52, 112, 112, { color: rgb(v, v, v), z: 6 });
+    let left = Math.floor(this.n);
+    ui.wrap(this.pages[this.at], 146).forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 156, 54 + i * 15); left -= l.length + 1; });
+    if (this.n >= this.pages[this.at].length) ui.prompts([['x', 'Next'], ['start', 'Skip']], 300, 206, 2, true);
+  }
+}
+
+// --- A door, and what is loaded behind it ------------------------------------------------------
+const DOOR = (() => {
+  const b = new Builder(), w = [128, 128, 118, 110]; b.box(0, 0, -0.04, 1, 2.06, 0.04, null, { col: rgb(52, 96, 74), shade: w });
+  b.box(0.12, 1.1, -0.06, 0.88, 1.9, -0.04, null, { col: rgb(42, 82, 62), shade: w }); b.box(0.12, 0.18, -0.06, 0.88, 0.96, -0.04, null, { col: rgb(42, 82, 62), shade: w }); b.box(0.84, 1, -0.11, 0.93, 1.05, -0.06, null, { col: rgb(190, 150, 60), shade: w });
+  return b.done();
+})();
+const FRAME = (() => { const b = new Builder(), c = { col: rgb(150, 138, 112), shade: [128, 128, 112, 100] }; b.box(-0.12, 0, -0.08, 0, 2.18, 0.08, null, c); b.box(1, 0, -0.08, 1.12, 2.18, 0.08, null, c); b.box(-0.12, 2.06, -0.08, 1.12, 2.2, 0.08, null, c); return b.done(); })();
+export class Door {
+  constructor(game, work, light) { this.game = game; this.work = work; this.t = 0; this.light = light; this.noFade = true; game.snd.beds({}); }
+  step() {
+    this.t++;
+    if (this.t === 6) this.game.snd.fx('door', { vol: 0.7 });
+    if (this.t === 34) this.nextScreen = this.work();                 // the slow part, while the door swings
+    if (this.t > 62) this.game.go(this.nextScreen, true);
+  }
+  draw() {
+    const { g, sc } = this.game, t = this.t, a = Math.max(0, Math.min(1, (t - 14) / 38)), sw = a * a * (3 - 2 * a), cam = sc.cam;
+    sc.setEnv(flatEnv(), true); g.clearColor = 0; g.gte.H = 280;
+    Object.assign(cam, { x: 64 + sw * 10 | 0, y: -150, z: -360 + Math.max(0, t - 30) * 9, yaw: 0, pitch: 0, roll: 0 }); cam.update();
+    const l = this.light, v = (c, k) => rgb((c & 255) * k | 0, ((c >> 8) & 255) * k | 0, ((c >> 16) & 255) * k | 0);
+    if (sw > 0 && g.gte.setMatrix(cam.view) !== null && g.gte.point(0, -264, 20)) { const x0 = g.gte.x, y0 = g.gte.y; if (g.gte.point(128, 0, 20)) g.grad(x0, y0, g.gte.x - x0, g.gte.y - y0, v(l, sw), v(l, sw), v(l, sw * 0.5), v(l, sw * 0.5), { sec: OT.SKY, z: 5 }); }
+    sc.object(FRAME, 0, 0, 0, 0, { tint: 0x808080, noFog: true, sub: 500 }); sc.object(DOOR, 0, 0, 0, -(sw * 1150) & 4095, { tint: 0x808080, noFog: true, sub: 500 });
+    if (t > 50) return (t - 50) / 12;
+    return t < 8 ? 1 - t / 8 : 0;
+  }
+}
+
+// --- Books and boxes (overlays) ------------------------------------------------------------------
+export class Logbook {
+  constructor(game, sim, at = 0) { this.game = game; this.sim = sim; this.at = at; this.t = 0; this.turn = 0; this.title = ''; this.saved = 0; }
+  step(inp) {
+    const G = this.game; this.t++; if (this.turn) this.turn -= Math.sign(this.turn);
+    if (this.saved > 0) this.saved--;
+    const d = (inp.rep(PAD.RIGHT) || inp.hit(PAD.R1) ? 1 : 0) - (inp.rep(PAD.LEFT) || inp.hit(PAD.L1) ? 1 : 0);
+    if (d) { this.at = (this.at + d + SPECIES.length) % SPECIES.length; this.turn = 7 * d; G.snd.fx('page', { vol: 0.6, pitch: 0.95 + (this.t % 3) * 0.05 }); }
+    if (inp.hit(PAD.SQ)) { this.saved = 90; this.ok = G.autosave(); G.snd.fx(this.ok ? 'ok' : 'no'); }
+    if (inp.hit(PAD.CIR) || inp.hit(PAD.X) || inp.hit(PAD.START)) { G.snd.fx('page', { vol: 0.5 }); G.closeOverlay(); }
+  }
+  draw() {
+    const G = this.game, { g, ui, sc } = G, s = SPECIES[this.at], e = this.sim.log[s.id], ink = rgb(18, 14, 18), dim = rgb(36, 24, 18), sx = Math.abs(this.turn) * 5;
+    // Two paper pages: plain shaded polygons, no texture at all.
+    g.grad(20, 26, 140, 176, rgb(206, 190, 154), rgb(186, 168, 130), rgb(190, 172, 134), rgb(150, 132, 98), { z: 10 }); g.grad(160, 26, 140, 176, rgb(160, 142, 106), rgb(208, 192, 156), rgb(150, 132, 98), rgb(188, 170, 132), { z: 10 }); g.tile(16, 22, 288, 184, rgb(66, 34, 26), { z: 12 });
+    if (sx) { const x = this.turn > 0 ? 160 + sx * 3 : 160 - sx * 3 - 30; g.grad(x, 24, 30, 180, rgb(220, 204, 170), rgb(150, 134, 100), rgb(200, 184, 150), rgb(130, 114, 84), { z: 2 }); }
+    const T = (t, x, y, c = ink, o = {}) => ui.text(t, x, y, { color: c, z: 5, clut: INK_CLUT, ...o });
+    const black = this.at === 7 && !this.sim.flags.red;
+    T(s.sv, 30, 32, dim); T(s.name, 30, 44, rgb(44, 22, 18), { big: true });
+    sc.setEnv(flatEnv(e ? 0x808080 : 0x000000), true); g.gte.H = 280; Object.assign(sc.cam, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }); sc.cam.update();
+    drawFish(sc, s.id, -96, -8, 380, 3072 + (e ? Math.sin(this.t * 0.03) * 160 | 0 : 0), 158, { ph: this.t * 60, amp: e ? 60 : 0, noFog: true, sec: OT.HUD, shift: 7 });
+    if (e) { T('Caught', 30, 148, dim); T(String(e.n), 74, 148); T('Best', 30, 162, dim); T(`${kgText(e.kg)}, ${e.cm} cm`, 74, 162); T('When', 30, 176, dim); T(`Day ${e.day}, ${clock(e.hour)}`, 74, 176); } else if (black) T('Never landed.', 30, 162, dim);
+    T("Grandfather's notes", 172, 34, dim); ui.wrap(s.hint, 118).forEach((l, i) => T(l, 172, 52 + i * 14));
+    if (!e && !black) { T('Where', 30, 148, dim); T(s.place, 74, 148); T('When', 30, 162, dim); T(s.when[0].toUpperCase() + s.when.slice(1), 74, 162); T('With', 30, 176, dim); T(s.use[0].toUpperCase() + s.use.slice(1), 74, 176); }
+    T(`${this.at + 1} / 8`, 290, 184, dim, { align: 2 });
+    if (this.saved > 0) ui.text(this.saved > 45 ? 'Saving… Do not remove the memory card.' : this.ok ? 'Saved' : 'Could not save here', 160, 212, { align: 1, color: this.saved > 45 || this.ok ? COL.gold : COL.hot }); else ui.prompts([[['left', 'right'], 'Turn page'], ['s', 'Save'], ['o', 'Close']], 160, 212, 1, true);
+  }
+}
+
+export class Tackle {
+  constructor(game, sim) { this.game = game; this.sim = sim; this.at = sim.lure; this.t = 0; }
+  step(inp) {
+    const G = this.game, n = this.sim.flags.red ? 6 : 5; this.t++;
+    const d = (inp.rep(PAD.DOWN) ? 1 : 0) - (inp.rep(PAD.UP) ? 1 : 0); if (d) { this.at = (this.at + d + n) % n; G.snd.fx('move'); }
+    if (inp.hit(PAD.X)) { this.sim.lure = this.at; G.snd.fx('ok'); G.closeOverlay(); } if (inp.hit(PAD.CIR) || inp.hit(PAD.START)) { G.snd.fx('move'); G.closeOverlay(); }
+  }
+  draw() {
+    const { g, ui, sc } = this.game, list = LURES.slice(0, this.sim.flags.red ? 6 : 5), L = list[this.at];
+    ui.window(16, 24, 144, 178, { title: 'Tackle box', solid: true }); ui.window(164, 24, 140, 178, { solid: true });
+    list.forEach((l, i) => { const y = 42 + i * 24, on = i === this.at; if (on) g.grad(22, y - 4, 130, 20, rgb(70, 52, 20), 0, rgb(70, 52, 20), 0, { semi: 2, z: 7 }); ui.text(l.name, 30, y, { color: on ? COL.text : COL.dim }); ui.text(`×${this.sim.stock[l.id]}`, 150, y, { align: 2, color: on ? COL.gold : COL.dim }); });
+    sc.setEnv(flatEnv(), true); g.gte.H = 280; Object.assign(sc.cam, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }); sc.cam.update();
+    drawLure(sc, L.id, 74, -46, 270, this.t * 40, { s: 11000, noFog: true, sec: OT.HUD, shift: 7, bias: 2 });
+    ui.text(L.name, 234, 104, { align: 1, color: COL.gold }); ui.wrap(L.note, 116).forEach((l, i) => ui.text(l, 176, 122 + i * 14));
+    ui.text('The box is full again.', 176, 182, { color: COL.dim }); ui.prompts([['x', 'Tie it on'], ['o', 'Close']], 160, 210, 1, true);
+  }
+}
+
+export class Bed {
+  constructor(game, cabin) {
+    this.game = game; const s = cabin.sim, go = (h) => ({ act: () => { game.closeOverlay(); game.sleep(cabin, h); } });
+    this.menu = new Menu([{ label: 'Before sunrise', value: '04:00', ...go(4) }, { label: 'Morning', value: '07:00', ...go(7) }, { label: 'Midday', value: '12:00', ...go(12) }, { label: 'Evening', value: '18:30', ...go(18.5) }, { label: 'Stay up', act: () => game.closeOverlay() }]); this.s = s;
+  }
+  step(inp) { if (inp.hit(PAD.CIR)) this.game.closeOverlay(); else this.menu.step(inp, this.game.snd); }
+  draw() { const ui = this.game.ui; ui.window(70, 66, 180, 108, { title: 'Sleep until' }); this.menu.draw(ui, 84, 82, 152); }
+}
+
+export class Pause {
+  constructor(game, base) {
+    this.game = game; this.sim = base.sim; const inside = base instanceof Cabin, open = (o) => () => game.overlay(o());
+    this.menu = new Menu([{ label: 'Carry on', act: () => game.closeOverlay() }, { label: 'Logbook', act: open(() => new Logbook(game, base.sim, pageOf(base.sim))) }, { label: 'Map', act: open(() => new MapPage(game, base.sim, inside)) }, { label: 'Controls', act: open(() => new Controls(game)) }, { label: 'Options', act: open(() => new Options(game)) }, { label: 'Graphics workshop', act: open(() => new Workshop(game)) }, { label: 'Save and quit', act: () => { game.autosave(); game.quit(); } }]);
+  }
+  step(inp) { if (inp.hit(PAD.CIR) || inp.hit(PAD.START)) { this.game.snd.fx('move'); this.game.closeOverlay(true); } else this.menu.step(inp, this.game.snd); }
+  draw() {
+    const ui = this.game.ui, n = goal(this.sim), y = n ? 78 : 56;
+    ui.text('PAUSED', 160, 14, { big: true, align: 1 });
+    if (n) { ui.text(n[0], 160, 40, { align: 1, color: COL.gold }); ui.text(n[1], 160, 54, { align: 1, color: rgb(124, 126, 128) }); }
+    ui.window(54, y, 212, 134); this.menu.draw(ui, 68, y + 11, 184, { step: 16 });
+  }
+}
+// Opens the book on the page the game is talking about.
+export const pageOf = (sim) => { const n = nextPage(sim); return n ? SPECIES.indexOf(n.s) : 0; };
+
+// Every button, by name. On a keyboard both names are shown.
+export class Controls {
+  constructor(game) { this.game = game; }
+  step(inp) { if (inp.any) { this.game.snd.fx('move'); this.game.closeOverlay(); } }
+  draw() {
+    const ui = this.game.ui, keys = ui.keys, rows = [[['up', 'down', 'left', 'right'], 'Walk and turn, aim, lean', 'Arrows'], ['x', 'Cast, reel, choose', 'X, Space'], ['o', 'Strike, twitch, net, use, back', 'C'], ['s', 'Run', 'Z, Shift'], ['t', 'View from land or water', 'V'], ['L1', 'Slower reel, last lure', 'Q'], ['R1', 'Faster reel, next lure', 'E'], ['start', 'Pause', 'Enter']];
+    ui.window(16, 24, 288, 178, { title: 'Controls' });
+    ui.keys = false;
+    rows.forEach(([b, what, key], i) => {
+      const y = 42 + i * 19; let x = 28; for (const q of Array.isArray(b) ? b : [b]) x += ui.button(q, x, y) + 1;
+      ui.text(what, 92, y); if (keys) ui.text(key, 292, y, { align: 2, color: COL.gold });
+    });
+    ui.keys = keys; ui.prompts([['o', 'Close']], 160, 210, 1, true);
+  }
+}
+
+export class MapPage {
+  constructor(game, sim, inside) { this.game = game; this.sim = sim; this.inside = inside; this.t = 0; }
+  step(inp) { this.t++; if (inp.any) { this.game.snd.fx('page', { vol: 0.4 }); this.game.closeOverlay(); } }
+  draw() {
+    const { g, ui } = this.game, s = this.sim, cx = 181, cy = 116, k = 2.3, ink = rgb(26, 16, 14), P = (x, z) => [cx + x * k | 0, cy - z * k | 0], n = nextPage(s);
+    g.grad(16, 16, 288, 208, rgb(206, 190, 154), rgb(190, 172, 134), rgb(186, 168, 130), rgb(156, 138, 104), { z: 12 });
+    for (let i = 0; i < 64; i++) { const j = (i + 1) & 63, a = i * Math.PI / 32, b = j * Math.PI / 32, p = P(Math.cos(a) * W.RADIUS[i], Math.sin(a) * W.RADIUS[i]), q = P(Math.cos(b) * W.RADIUS[j], Math.sin(b) * W.RADIUS[j]); g.tri(cx, cy, q[0], q[1], p[0], p[1], rgb(126, 146, 142), { z: 10 }); g.line(p[0], p[1], q[0], q[1], rgb(50, 70, 96), { z: 8 }); g.line(p[0], p[1] + 1, q[0], q[1] + 1, rgb(50, 70, 96), { z: 8 }); }
+    const at = (i, d) => { const a = i * Math.PI / 32, r = W.RADIUS[Math.round(i) & 63] + d; return P(Math.cos(a) * r, Math.sin(a) * r); }, T = (t, x, y, o = {}) => ui.text(t, x, y, { color: ink, clut: INK_CLUT, z: 4, ...o }), note = (i, d, t, al = 1) => { const p = at(i, d); T(t, p[0], p[1] - 6, { align: al }); };
+    note(23, -8, 'Reeds'); note(40, -9, 'Lilies'); note(55, 4, 'Stream', 0); note(6.5, -13, 'Deep'); note(8, 4, 'Cliff', 0); note(48, -5, 'Mud');
+    const c = P(-55, 8), J = P(W.JETTY.x0, 0), J2 = P(W.JETTY.x1, 0); g.tile(c[0], c[1], 16, 11, rgb(84, 60, 44), { z: 6 }); T('Cabin', c[0], c[1] + 12); T('Jetty', J2[0] - 6, J2[1] + 5); g.tile(J[0], J[1] - 1, J2[0] - J[0], 3, rgb(90, 70, 50), { z: 6 });
+    // The page to go for next, as a pin where grandfather found it.
+    if (n) { const [x, y] = at(n.s.spoke, n.s.id === 'zander' ? -16 : -4), w = ui.width(n.s.name) + 8, l = Math.max(20, Math.min(300 - w, x - (w >> 1))), top = y - 22 - ((this.t >> 4) & 1); g.tile(l, top, w, 14, rgb(28, 40, 58), { z: 3 }); g.tri(x - 4, top + 14, x + 4, top + 14, x, top + 21, rgb(28, 40, 58), { z: 3 }); ui.text(n.s.name, l + 4, top + 1, { color: COL.gold, z: 2 }); }
+    const m = this.inside ? P(-51, 4) : P(s.x, s.z), b = 2 + ((this.t >> 3) & 1); g.tile(m[0] - b - 1, m[1] - b - 1, b * 2 + 2, b * 2 + 2, rgb(250, 240, 220), { z: 2 }); g.tile(m[0] - b, m[1] - b, b * 2, b * 2, rgb(220, 40, 24), { z: 1 });
+    T('Grimsjön', 28, 24, { big: true }); T('N', 290, 26, { align: 1 }); g.tile(289, 40, 2, 12, rgb(60, 40, 34), { z: 4 });
+    g.tile(29, 209, 5, 5, rgb(220, 40, 24), { z: 4 }); T('You', 39, 205); if (n) { g.tile(72, 208, 7, 7, rgb(28, 40, 58), { z: 4 }); T(`Next: ${n.s.name}, ${n.s.when}, ${n.s.use}`, 84, 205); }
+  }
+}
+
+export class Options {
+  constructor(game) {
+    this.game = game; const o = game.opts, set = (k, v) => { o[k] = v; game.applyOpts(); }, flip = (k, list) => () => set(k, list[(list.indexOf(o[k]) + 1) % list.length]), vol = (k) => (d) => set(k, Math.max(0, Math.min(10, o[k] + d)));
+    this.menu = new Menu(() => [
+      { label: 'Steering', value: o.control === 'tank' ? 'Tank' : 'Follow camera', turn: flip('control', ['tank', 'free']) }, { label: 'Television', value: { sharp: 'Sharp pixels', composite: 'Composite', crt: 'Tube' }[o.output], turn: flip('output', ['sharp', 'composite', 'crt']) },
+      { label: 'Region', value: o.region === 'ntsc' ? '60 Hz' : '50 Hz', turn: flip('region', ['ntsc', 'pal']) }, { label: 'Music', value: o.music, of: 10, turn: vol('music') }, { label: 'Effects', value: o.fx, of: 10, turn: vol('fx') }, { label: 'Button names', value: o.prompts === 'pad' ? 'Controller' : 'Automatic', turn: flip('prompts', ['auto', 'pad']) }, { label: 'Vibration', value: o.rumble ? 'On' : 'Off', turn: flip('rumble', [true, false]) }, { label: 'Done', act: () => game.closeOverlay() }]);
+  }
+  step(inp) { if (inp.hit(PAD.CIR) || inp.hit(PAD.START)) { this.game.snd.fx('move'); this.game.closeOverlay(); } else this.menu.step(inp, this.game.snd); }
+  draw() {
+    const ui = this.game.ui, o = this.game.opts; ui.window(36, 28, 248, 150, { title: 'Options' }); this.menu.draw(ui, 50, 43, 218, { step: 16 });
+    const n = ['Tank: up walks, left and right turn. Follow camera: push where you want to go.', 'How the signal reaches the screen. A tube hides the dither, as it was meant to.', o.region === 'pal' ? 'Black bars and 17% slower, music too. The full 1998 European experience.' : 'Full speed.', '', '', 'Automatic: the names of the keys while you play on a keyboard.', '', ''][this.menu.at];
+    ui.lines(n, 270).forEach((l, i) => ui.text(l, 160, 184 + i * 13, { align: 1, color: rgb(118, 122, 126) })); ui.prompts([[['left', 'right'], 'Change'], ['o', 'Back']], 160, 214, 1, true);
+  }
+}
+
+// --- The workshop: every trick, with a switch ---------------------------------------------------------
+const TRICK_TEXT = {
+  snap: ['Whole-pixel corners', 'The GTE returns corners as whole pixels. Off: corners keep their fractions, which no console could draw. The shaking stops.'],
+  dither: ['4 × 4 dither', 'Shading is computed in 24 bits but stored in 15. A fixed pattern hides the steps. Off: look for bands in the sky.'],
+  subdivide: ['Cut up near polygons', 'Textures bend and polygons vanish when they get close. Cutting them in pieces hides both. Off: watch the ground at your feet.'],
+  clip: ['Clip near pieces', 'The chip cannot place points closer than a metre. Near pieces are enlarged, and the CPU trims the rest. Off: holes in the lake bed.'],
+  seams: ['Underlay for cracks', 'Pieces of different sizes leave gaps where they meet. A plain polygon underneath fills them. Off: sparks along the edges.'],
+  clutFog: ['Fog in the palettes', 'Textures cannot fade to a colour. So each palette is stored 16 times, ever foggier. Off: the far trees lose their haze.'],
+  lodFlat: ['Plain colour far away', 'Beyond 40 m the ground drops its texture for its average colour. Off: noisier, and the graphics chip works harder.'],
+  sections: ['Fixed painting order', 'There is no depth buffer. Bed, mirror image, water and land each get their own part of the list. Off: one list for all. Chaos.'],
+  mirror: ['Mirror world', 'The reflections are the trees again, upside down, under a see-through lake. Off: about an eighth less drawing, and half the mood.'],
+  wobble: ['Picture as texture', 'Under water the finished picture is copied back in strips, each a little to the side. Off: still water.'],
+  clutCycle: ['Palette cycling', 'The ripples only drift. The shimmer is their 16 colours taking turns. Off: a stiffer lake.'],
+};
+const SEC = Object.entries(OT).sort((a, b) => a[1].base - b[1].base);
+
+export class Workshop {
+  constructor(game) { this.game = game; this.live = true; this.mode = 'menu'; this.n = 0; this.vx = 0; this.vy = 0; this.keys = Object.keys(TRICK_TEXT); this.menu = new Menu(() => this.items()); this.from = 0; }
+  items() {
+    const G = this.game, t = G.g.t;
+    return [{ label: 'Watch one frame being drawn', act: () => { this.mode = 'arm'; } }, { label: 'Look at video memory', act: () => { this.mode = 'vram'; } }, { label: 'Timing bars', value: G.meter ? 'On' : 'Off', turn: () => { G.meter = !G.meter; } },
+      ...this.keys.map((k) => ({ label: TRICK_TEXT[k][0], value: t[k] ? 'On' : 'Off', turn: () => { t[k] = !t[k]; G.fresh = true; G.base.force = true; } })), { label: 'Everything back on', act: () => { for (const k of this.keys) t[k] = true; } }];
+  }
+  step(inp) {
+    const G = this.game;
+    if (this.mode === 'menu') { if (inp.hit(PAD.CIR) || inp.hit(PAD.START)) { G.snd.fx('move'); G.closeOverlay(); return; } this.menu.step(inp, G.snd); this.from = Math.max(0, Math.min(this.menu.list.length - 4, this.menu.at - 1)); this.peek = inp.has(PAD.TRI); }
+  }
+  draw() {
+    const G = this.game, ui = G.ui, g = G.g, at = this.menu.at;
+    if (this.mode === 'arm' || this.peek) return;                      // one clean frame, then custom() takes over
+    const it = this.menu.list[at];
+    ui.window(16, 104, 288, 122, { title: 'Graphics workshop' }); this.menu.draw(ui, 28, 115, 258, { step: 13, from: this.from, rows: 4 });
+    const k = this.keys[at - 3], s = k ? TRICK_TEXT[k][1] : ['The list for one frame, packet by packet, from the sky to the gauges.', 'All 1024 × 512 pixels of it, as the hardware sees them.', 'How long the two processors were busy. One mark is 1/60 second.'][at] || 'Switch all of them on again.';
+    g.tile(24, 168, 272, 1, rgb(80, 70, 50), { z: 5 }); ui.wrap(s, 270).slice(0, 3).forEach((l, i) => ui.text(l, 24, 170 + i * 13, { color: rgb(120, 112, 90), z: 4 }));
+    ui.prompts([it.turn ? [['left', 'right'], 'Switch'] : ['x', 'Choose'], ['t', 'Hold to see the picture'], ['o', 'Back']], 160, 210, 1, true);
+  }
+  get customOn() { return this.mode === 'vram' || this.mode === 'watch' || this.mode === 'armed'; }
+  custom(inp) {
+    const G = this.game, g = G.g, ui = G.ui, back = inp.hit(PAD.CIR) || inp.hit(PAD.START);
+    if (this.mode === 'armed') { this.total = g.replay(1e9); this.n = 0; this.mode = 'watch'; }
+    if (this.mode === 'watch') {
+      if (back) { this.mode = 'menu'; G.base.force = true; return 2; }
+      const v = inp.has(PAD.X) ? 9 : inp.has(PAD.SQ) ? 1 : 3; this.n = this.n > this.total + 60 ? 0 : this.n + v;
+      const buf = g.buf, list = g.listAt, by = buf ? 240 : 0; g.replay(this.n); G.gpu.copy(0, by, 0, 240 - by, 320, 240);
+      const name = this.section(list, Math.min(this.n, this.total)); g.begin(); ui.t++;
+      g.tile(16, 14, 288, 30, rgb(12, 16, 24), { semi: 1, z: 6 }); ui.text(`Packet ${Math.min(this.n, this.total)} of ${this.total}`, 24, 16); ui.text(name, 296, 16, { align: 2, color: COL.gold }); ui.prompts([['x', 'Faster'], ['s', 'Slower'], ['o', 'Back']], 160, 30, 1, true);
+      g.end({ clear: false }); g.buf = buf; g.listAt = list; return 2;
+    }
+    // Video memory: move the window that the display reads from. 640 x 480, interlaced.
+    if (back) { this.mode = 'menu'; Object.assign(G.gpu.disp, { x: 0, y: 0, w: 320, h: 240 }); G.base.force = true; return 2; }
+    this.vx = Math.max(0, Math.min(384, this.vx + inp.x * 8)); this.vy = Math.max(0, Math.min(32, this.vy - inp.y * 4));
+    if (!this.cap) { this.cap = true; g.begin(); ui.window(20, 90, 280, 62, { solid: true }); ui.text('This is the screen buffer you were just', 32, 98); ui.text('looking at. Its twin is below. Right: textures,', 32, 111); ui.text('stored 4 to a pixel, hence the squeeze.', 32, 124); ui.prompts([[['left', 'right'], 'Look around'], ['o', 'Back']], 160, 137, 1, true); g.end({ clear: false }); }
+    Object.assign(G.gpu.disp, { x: this.vx | 0, y: this.vy | 0, w: 640, h: 480, depth24: false }); return 2;
+  }
+  // Which part of the ordering table the n-th packet came from.
+  section(addr, n) {
+    const R = this.game.g.ram, ot = this.game.g.buf ? 0x60000 + OT_TOTAL : 0x60000; let e = OT_TOTAL - 1;
+    for (let guard = 0; addr !== 0xffffff && guard < 65536; guard++) { const i = addr >> 2, h = R[i]; if (i >= ot && i < ot + OT_TOTAL) e = i - ot; if (h >>> 24 && n-- <= 0) break; addr = h & 0xffffff; }
+    const s = SEC.find(([, v]) => e >= v.base && e < v.base + v.size); return { HUD: 'Gauges', FRONT: 'Lens effects', WORLD: 'Land and figures', WATER: 'Water surface', MIRROR: 'Mirror image', BED: 'Lake bed', SKY: 'Sky' }[s ? s[0] : 'SKY'];
+  }
+}
+
+// --- The catch ------------------------------------------------------------------------------------------
+export class Trophy {
+  constructor(game, play) { this.game = game; this.play = play; this.c = play.sim.caught; this.live = true; this.t = 0; }
+  step(inp) {
+    this.t++; const G = this.game, p = this.play; p.sim.timer += 1 / 30; p.sim.ticks++; p.animate();
+    if (this.t === 20) G.snd.fx('shutter', { vol: 0.5 });
+    if (this.t > 40 && (inp.hit(PAD.X) || inp.hit(PAD.CIR) || inp.hit(PAD.START))) { const b = this.c.id === 'berta' && !p.sim.flags.done; p.sim.done(); p.force = true; G.closeOverlay(true); if (b) G.ending(p.sim); else { if (this.c.first) G.autosave(); if (this.c.first && p.sim.entries === 7 && !p.sim.flags.red) p.say('Seven pages filled. Time to go inside.', 160); } }
+  }
+  draw() {
+    const { ui, g } = this.game, c = this.c, s = SPECIES.find((x) => x.id === c.id), t = this.t, x = 16 - Math.max(0, 12 - t) * 16;
+    if (t > 19 && t < 25) ui.fade((25 - t) / 6, true);
+    ui.window(x, 128, 166, 92); ui.text(s.sv, x + 12, 134, { color: COL.dim }); ui.text(s.name, x + 12, 146, { big: true, color: COL.gold });
+    const n = Math.min(1, Math.max(0, (t - 14) / 22)); ui.text(kgText(c.kg * n), x + 12, 172); ui.text(`${Math.round(c.cm * n)} cm`, x + 84, 172);
+    if (t > 40) { ui.text(c.first ? 'New page in the logbook!' : c.best ? 'Your best yet!' : `Best: ${kgText(this.play.sim.log[c.id].kg)}`, x + 12, 188, { color: c.first || c.best ? COL.green : COL.dim }); ui.prompts([['x', 'Let it go']], x + 12, 202, 0, true); }
+    // Glints along the fish: single additive crosses that open and close.
+    if (c.first && t > 30 && this.play.catchAt) for (let i = 0; i < 5; i++) {
+      const a = (t + i * 17) % 48, q = a < 14 ? Math.sin(a / 14 * Math.PI) : 0, r = 1 + (q * 5 | 0), n = (Math.imul((t + i * 17) / 48 | 0, 73) + i * 41) & 127; if (q < 0.1) continue;
+      const [x0, y0, x1, y1] = this.play.catchAt, X = x0 + (x1 - x0) * (0.12 + n / 170) | 0, Y = (y0 + (y1 - y0) * (0.12 + n / 170) | 0) - 3 + (n & 3) * 2, l = rgb(200 * q | 0, 190 * q | 0, 150 * q | 0);
+      g.tile(X - r, Y, r * 2 + 1, 1, l, { semi: 2, z: 6 }); g.tile(X, Y - r, 1, r * 2 + 1, l, { semi: 2, z: 6 }); g.tile(X - 1, Y - 1, 3, 3, l, { semi: 2, z: 6 });
+    }
+  }
+}
+
+// --- The end ----------------------------------------------------------------------------------------------
+const CREDITS = ['TARN', '', 'A403', 'made this', '', 'Linda', 'as herself', '', 'Grandfather', 'in a photograph, 1970', '', 'Old Berta', 'as Old Berta', '', 'Drawn without a depth buffer', 'in two megabytes', 'at thirty pictures a second,', 'most of the time', '', 'All fish were let go', '', '', 'Thank you for playing'];
+export class Ending {
+  constructor(game, sim) {
+    this.game = game; this.sim = sim; this.t = 0; this.at = 0; this.n = 0; this.phase = 0; game.fresh = true; game.snd.play('credits');
+    const e = sim.log.berta; this.pages = [`${e.kg.toFixed(1)} kilos. Older than I am. In the corner of her jaw, rusted thin, sat the first red spoon.`, 'I took it out. She waited, as if she had an appointment.', 'Then I let her go. Both spoons came home.', `Day ${sim.day}. I wrote it on the last page, under his handwriting: "Berta. Evening. You were right about the cliff."`];
+  }
+  step(inp) {
+    this.t++; this.game.snd.beds({ lap: 0.12, wind: 0.06 });
+    if (this.phase === 0) { const s = this.pages[this.at]; if (this.n < s.length) this.n += inp.hit(PAD.X) ? 999 : 0.8; else if (inp.hit(PAD.X)) { this.at++; this.n = 0; if (this.at >= this.pages.length) { this.phase = 1; this.s0 = this.t; } } } else if ((this.t - this.s0) * 1 > CREDITS.length * 18 * 2 + 420 || inp.hit(PAD.START)) this.game.go(new Title(this.game));
+  }
+  draw() {
+    const { game: G } = this, ui = G.ui, f = lakeShot(G, this.t, 21 + Math.min(2.6, this.t / 1400), 0);
+    if (this.phase === 0) { let left = Math.floor(this.n); const L = ui.wrap(this.pages[this.at], 252); ui.window(22, 152, 276, 32 + L.length * 14); L.forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 34, 163 + i * 14); left -= l.length + 1; }); if (this.n >= this.pages[this.at].length && (this.t >> 3) & 1) ui.button('x', 289 - ui.buttonWidth('x'), 165 + L.length * 14); } else CREDITS.forEach((l, i) => { const y = 236 + i * 18 - ((this.t - this.s0) >> 1); if (y > -20 && y < 240 && l) ui.text(l, 160, y, { align: 1, big: i === 0 || i === CREDITS.length - 1, color: i === 0 || CREDITS[i - 1] === '' ? COL.gold : COL.text }); });
+    return f;
+  }
+}
+
+export const INTRO_TEXT = ['Grimsjön, June 1998. Grandfather left me the cabin, a boat that leaks, and his logbook.', 'Eight fish live in this lake. He caught seven of them and wrote down how.', 'The eighth page says only this: "Old Berta. She has my red spoon."', 'The will had one line for me. "Fill the book, Linda. Take your time."'];

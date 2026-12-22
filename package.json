@@ -1,0 +1,20 @@
+{
+  "name": "tarn",
+  "version": "0.1.0",
+  "description": "A fishing game that runs on an emulated 1990s console, tricks and all.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "test": "node tools/test.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "vite": "^8.4.5"
+  }
+}

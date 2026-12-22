@@ -1,0 +1,438 @@
+// Out on the lake: turns the state of the simulation into cameras, figures,
+// effects, sounds and gauges. The rules themselves are in sim.js.
+
+import { rsin, rcos } from '../hw/gte.js';
+import { TEX } from '../lib/tex.js';
+import { OT, rgb } from '../lib/gfx.js';
+import { envAt, envUnder } from './env.js';
+import { Angler, drawFish, drawLure } from './actor.js';
+import { PAD } from './sim.js';
+import { byId, lengthOf, nextPage } from './species.js';
+import { COL } from './ui.js';
+import * as W from './world.js';
+import { Rng } from './rng.js';
+
+const M = 128, H0 = 280;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const wrapA = (a) => ((a + 2048) & 4095) - 2048;
+const sx = (a) => rsin(a) / 4096, cx = (a) => rcos(a) / 4096;
+
+export const clock = (h) => { const m = Math.floor((h * 60) % 1440); return `${String((m / 60) | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+export const fishUnits = (id, kg, k = 1.3) => Math.round(lengthOf(byId[id], kg) * 1.28 * k);
+
+// What to change when a fish turns away.
+const ADVICE = { 'Too slow': 'Reel faster.', 'Too fast': 'Reel slower.', 'Too still': 'Keep it moving.', 'Too high': 'Let it sink first.', 'Too deep': 'Keep it higher.', 'Not its lure': 'Try another lure.', 'It can see you': 'It saw you.' };
+// Said once each, while the thing is happening. {x} is drawn as the button.
+const HINTS = {
+  walk: 'Walk with {up} {left} {right}. Go out on the jetty and face the water.', face: 'Good spot. Press {x} to get the rod ready.',
+  ready: 'Hold {x}. Let go near the white line.', water: 'Hold {x} to reel in. Watch for a fish behind the lure.',
+  worm: 'Wait. Small dips are only nibbles. When the float goes under, strike with {o}.',
+  follow: 'It is following. Fill the bar to make it bite.', fight: 'Hold {x} to reel. Let go when the line turns red.',
+  run: 'Now it runs. Lean the way the arrow points.',
+};
+
+export class Play {
+  constructor(game, sim, o = {}) {
+    this.game = game; this.g = game.g; this.ui = game.ui; this.snd = game.snd; this.sc = game.sc; this.sim = sim;
+    this.angler = new Angler(); this.rng = new Rng(31);
+    this.demo = o.demo || false;
+    this.fx = []; this.toastT = 0; this.toast = ''; this.under = true; this.isUnder = false; this.force = true;
+    this.camp = null; this.strikeT = 0; this.shake = 0; this.foot = 0; this.reelTick = 0; this.jingle = 0; this.follow = 0; this.zoom = H0; this.sitYaw = 0;
+    this.hintKey = ''; this.hintT = 0; this.mode = '';
+    this.place();
+  }
+
+  place() {
+    const s = this.sim, m = this.angler;
+    m.x = s.x * M | 0; m.z = s.z * M | 0; m.y = -W.floorAt(s.x, s.z) * M | 0; m.yaw = s.yaw;
+    this.camp = null; this.force = true; this.fx = [];
+  }
+
+  say(text, t = 90) { this.toast = text; this.toastT = t; }
+  hint(k) { if (this.sim.flags['h_' + k] || this.demo) return; if (this.hintKey !== k) { this.hintKey = k; this.hintT = 0; } }
+  learned(k) { if (this.hintKey === k && this.hintT > 60) { this.sim.flags['h_' + k] = 1; this.hintKey = ''; } }
+
+  // --- Input to simulation -----------------------------------------------------
+  step(inp) {
+    const s = this.sim, was = s.mode;
+    let x = inp.x, y = inp.y;
+    if (was === 'walk' && this.game.opts.control === 'free' && !this.demo && (Math.abs(x) > 0.3 || Math.abs(y) > 0.3)) {
+      // Camera-relative steering, turned into the tank controls the rules expect.
+      const want = this.sc.cam.yaw + Math.round((Math.atan2(x, y) * 2048) / Math.PI), d = wrapA(want - s.yaw), v = Math.min(1, Math.hypot(x, y));
+      x = clamp(d / 160, -1.8, 1.8); y = Math.abs(d) < 800 ? v : 0;
+    }
+    s.step(inp.pad, x, y);
+    for (const e of s.events) this.event(e);
+    s.events.length = 0;
+    this.animate(inp);
+    this.sounds();
+    for (const f of this.fx) f.t++;
+    this.fx = this.fx.filter((f) => f.t < f.life);
+    if (this.toastT > 0) this.toastT--;
+    this.hintT++;
+    this.teach();
+    if (s.mode === 'caught' && s.timer > 0.3 && !this.demo) this.game.trophy(this);
+    else if (s.mode === 'caught' && this.demo && s.timer > 4) s.done();
+  }
+
+  teach() {
+    const s = this.sim, m = s.mode;
+    const F = s.fight, chased = m === 'water' && s.fish.some((f) => f.st === 'follow');
+    const k = m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : 'water') : m === 'fight' ? (F.st === 'run' ? 'run' : F.st === 'rise' || F.st === 'jump' || F.net ? '' : 'fight') : '';
+    if (k !== this.hintKey) this.learned(this.hintKey);
+    if (k) this.hint(k);
+    if (k === 'fight' && s.fight.time > 12) this.learned('fight');
+    if (k === 'worm' && s.timer > 12) this.learned('worm');
+    if (m === 'walk' && s.catches > 0) for (const q of ['walk', 'face']) s.flags['h_' + q] = 1;
+  }
+
+  event(e) {
+    const s = this.sim, S = this.snd, G = this.game, pan = () => (e.x === undefined ? 0 : clamp(wrapA(Math.round((Math.atan2(e.x - s.x, e.z - s.z) * 2048) / Math.PI) - this.sc.cam.yaw) / 900, -0.8, 0.8));
+    switch (e.t) {
+      case 'enter': G.door(true); break;
+      case 'sit': S.fx('wood', { vol: 0.5 }); this.say('Time goes by. Any button to get up.', 150); this.sitYaw = 0; break;
+      case 'stand': this.force = true; this.toastT = 0; break;
+      case 'nowater': S.fx('no'); this.say('Face the water to cast.'); break;
+      case 'nolure': S.fx('no'); this.say(`Out of ${s.L.id === 'worm' ? 'worms' : 'those'}. Get more in the cabin.`); break;
+      case 'lure': S.fx('tick', { vol: 0.8 }); this.lureT = 60; break;
+      case 'ready': S.fx('tick', { vol: 0.4, pitch: 0.8 }); break;
+      case 'cast': this.turned = this.bitten = false; S.fx('whoosh', { vol: 0.7 }); S.fx('drag', { vol: 0, tag: 5 }); if (e.perfect) { this.say('Clean cast!', 45); S.fx('bell', { vol: 0.16, pitch: 1.5 }); } break;
+      case 'land': S.fx('grass', { vol: 0.9 }); this.say('It landed on dry ground.'); break;
+      case 'splash': S.fx(e.big > 0.7 ? 'splash' : 'plop', { vol: clamp(0.35 + e.big * 0.3, 0.3, 1), pitch: clamp(1.25 - e.big * 0.3, 0.55, 1.2), pan: pan() }); this.splash(e.x, e.z, e.big); if (this.isUnder && e.big < 0.7) S.fx('splash', { vol: 0.25, pitch: 0.6 }); break;
+      case 'twitch': S.fx('tick', { vol: 0.35, pitch: 0.7 }); this.angler.twitch = 5; break;
+      case 'nibble': S.fx('tick', { vol: 0.5, pitch: 1.4 }); G.rumble(0.15, 60); this.ring(s.lx, s.lz, 26); break;
+      case 'bite': this.bitten = true; S.fx('thud', { vol: 0.8 }); S.fx('bell', { vol: 0.22, pitch: 2 }); G.rumble(0.7, 180); this.ring(s.lx, s.lz, 50); this.biteT = 0; break;
+      case 'miss': S.fx('no'); this.say(e.why === 'Too early' ? 'Too early. That was a nibble.' : 'Too late. Press {o} at once when it bites.', 110); break;
+      case 'refuse': this.turned = true; this.say(`It lost interest. ${ADVICE[e.why] || ''}`.trim(), 100); break;
+      case 'hooked': S.fx('drag', { vol: 0.5, tag: 5 }); S.fx('splash', { vol: 0.4 }); this.strikeT = 9; this.shake = 6; G.rumble(1, 250); S.play('fight'); S.layer = 0; this.force = true; this.fightUnder = false; if (e.hold < 0.5) this.say('Barely hooked!', 60); break;
+      case 'run': G.rumble(0.5, 200); break;
+      case 'rise': this.fightUnder = false; S.fx('bell', { vol: 0.2, pitch: 1.33 }); break;
+      case 'jump': G.rumble(0.8, 200); break;
+      case 'shake': this.say('It shook its head. The hook is loose.', 60); G.rumble(1, 300); break;
+      case 'bowed': this.say('Good. The hook held.', 45); break;
+      case 'dash': this.say('One last run!', 45); break;
+      case 'creak': S.fx('creak', { vol: 0.5, pitch: 0.9 + this.rng.f() * 0.3, rev: false }); this.shake = 2; G.rumble(0.4, 60); break;
+      case 'net': S.fx('splash', { vol: 0.6 }); this.splash(s.x + sx(s.yaw) * 1.6, s.z + cx(s.yaw) * 1.6, 0.8); break;
+      case 'caught': S.play(e.first ? 'entry' : 'caught'); break;
+      case 'lost': S.fx(e.lure ? 'snap' : 'plop', { vol: 0.9 }); S.play('lost'); this.jingle = 150; this.say(e.why + '.', 110); G.rumble(e.lure ? 1 : 0.4, 120); break;
+      case 'redback': this.say('The red spoon drifted ashore again. It always does.', 130); break;
+      case 'view': if (s.mode === 'fight') this.fightUnder = !this.fightUnder; else this.under = !this.under; S.fx('move'); break;
+      case 'back': if (!this.bitten && !this.turned && !this.demo) this.nothing(); break;
+      default:
+    }
+  }
+
+  // An empty cast: say what could be different.
+  nothing() {
+    const s = this.sim, n = nextPage(s);
+    this.say(n && !n.now ? `No bite. Best time for ${n.s.id === 'berta' ? 'Old Berta' : n.s.name.toLowerCase()}: ${n.s.when}. Sleep in the cabin to pass time.` : 'No bite. Let it sink deeper, or cast another way.', 130);
+  }
+
+  splash(x, z, big) {
+    const n = Math.round(3 + big * 4), r = this.rng;
+    this.fx.push({ k: 'crown', x, z, y: 0, t: 0, life: 18, s: 60 + big * 90 });
+    for (let i = 0; i < n; i++) this.fx.push({ k: 'drop', x, z, y: 0, vx: r.range(-1, 1) * (0.8 + big), vz: r.range(-1, 1) * (0.8 + big), vy: 2 + r.f() * (1.4 + big), t: 0, life: 26 });
+    this.ring(x, z, 70 + big * 70); this.ring(x, z, 40 + big * 40);
+  }
+  ring(x, z, s) { this.fx.push({ k: 'ring', x, z, t: 0, life: 40, s }); }
+
+  // --- The figure -----------------------------------------------------------------
+  animate() {
+    const s = this.sim, m = this.angler, F = s.fight;
+    m.x = s.x * M | 0; m.z = s.z * M | 0; m.y = -W.floorAt(s.x, s.z) * M | 0; m.yaw = s.yaw;
+    m.speed = 0; m.bend *= 0.7; m.bendX *= 0.7; m.showRod = s.mode !== 'caught' && s.mode !== 'sit';
+    let lean = 0, side = 0;
+    if (this.strikeT > 0) { this.strikeT--; m.play('strike'); m.bend = 60; } else switch (s.mode) {
+      case 'walk': if (Math.abs(s.speed) > 0.25) { m.speed = s.speed * 0.42; if (m.anim !== 'walk') m.at = 0; m.play('walk'); } else m.play('idle'); break;
+      case 'ready': m.play('ready'); break;
+      case 'charge': m.play('windup'); m.bend = s.power * 26; break;
+      case 'cast': m.play(s.timer < 0.45 ? 'throw' : 'hold'); m.bend = s.timer < 0.2 ? -20 : 4; break;
+      case 'water': m.play('hold'); m.bend = 5 + s.lv * 9 + (m.twitch > 0 ? 22 : 0); if (m.twitch > 0) m.twitch--; break;
+      case 'bite': m.play('hold'); m.bend = s.bite.open ? 40 + ((s.ticks & 3) * 6) : s.bite.dip * 24; break;
+      case 'fight': m.play('fight'); m.bend = F.T * 0.72 + ((s.ticks & 3) === 0 ? 3 : 0); lean = F.pull ? -160 : F.bow ? 260 : 0; side = F.side * 210; m.bendX = F.dir * F.T * 0.16;
+        m.yaw = (m.yaw + clamp(wrapA(F.a - m.yaw), -4096, 4096)) & 4095; s.yaw = F.a; break;
+      case 'land': m.play('net'); break;
+      case 'caught': m.play('trophy'); break;
+      case 'sit': m.play('sit'); break;
+      case 'lost': m.play('idle'); break;
+      default:
+    }
+    const reeling = (s.mode === 'water' && s.reeling) || (F && F.reel);
+    m.reel = reeling ? (m.reel + 520 + (F ? F.reel : s.lv) * 260) & 4095 : 0;
+    m.step(lean, side);
+  }
+
+  sounds() {
+    const s = this.sim, S = this.snd, F = s.fight, w = s.weather(), h = s.hour, near = clamp(1 - W.shoreDist(s.x, s.z) / 14, 0.15, 1);
+    if (this.isUnder) S.beds({ under: 0.5, reel: 0 });
+    else { const b = { lap: 0.15 * near, wind: 0.07 + w.cloud * 0.06 }; if (w.rain > 0) b.rain = 0.32 * w.rain; if (h > 20.5 || h < 3.6) b.cricket = 0.1; if (W.stream && Math.abs(W.wedge(s.x, s.z) - 55) < 9) b.rain = Math.max(b.rain || 0, 0.12); S.beds(b); }
+    if (F && F.st === 'run' && F.T > 30) S.bed('drag', 0.18 + F.T * 0.002, 0.7 + F.T * 0.008);
+    if (!this.isUnder) S.nature(h, w.rain);
+    const speed = s.mode === 'water' && s.reeling ? s.lv : F && F.reel ? 1.1 * F.reel : 0;
+    if (speed) { this.reelTick += speed; if (this.reelTick > 2.2) { this.reelTick = 0; S.fx('tick', { vol: 0.13, pitch: 0.95 + this.rng.f() * 0.1, rev: false }); } }
+    if (s.mode === 'walk' && Math.abs(s.speed) > 0.4) { this.foot += Math.abs(s.speed); if (this.foot > 21) { this.foot = 0; S.fx(W.onJetty(s.x, s.z) ? 'wood' : 'grass', { vol: 0.34, pitch: 0.85 + this.rng.f() * 0.3 }); } }
+    // Music: a cue for the fight, a jingle, and otherwise very little.
+    if (s.mode === 'fight') { S.play('fight'); S.layer = F.S > 0.45 || F.T > 74 || F.f.sp.id === 'berta' ? 1 : 0; } else if (s.mode === 'caught' || s.mode === 'land') { /* the jingle plays */ } else if (this.jingle > 0) this.jingle--; else if (!this.demo) S.play(h > 20.8 || h < 4 ? 'night' : 'day');
+  }
+
+  // --- Cameras -------------------------------------------------------------------------
+  // Every camera is a place to stand and a point to look at, in metres; the real
+  // one glides there. Cuts happen only when the lens goes in or out of the water.
+  camera() {
+    const s = this.sim, cam = this.sc.cam, F = s.fight, y0 = W.floorAt(s.x, s.z), a = s.yaw;
+    const fx = sx(a), fz = cx(a), rx = cx(a), rz = -sx(a);
+    let p, t, zoom = H0, glide = 0.14, under = false;
+    const over = (back, up, side) => [s.x - fx * back + rx * side, y0 + up, s.z - fz * back + rz * side];
+    const lakeDepth = (x, z) => W.depthAt(x, z);
+    // The shallowest water within half a metre: how deep the lens can go on a slope.
+    const lakeRoom = (x, z) => { let d = lakeDepth(x, z); for (let i = 0; i < 8; i++) d = Math.min(d, lakeDepth(x + rcos(i * 512) / 8192, z + rsin(i * 512) / 8192)); return d; };
+    switch (s.mode) {
+      case 'ready': case 'charge': p = over(3, 2.25, 0.85); t = [s.x + fx * 8, y0 + 0.75, s.z + fz * 8]; break;
+      case 'cast': p = over(3, 2.25, 0.85); t = [s.lx, Math.max(0.2, -s.ly * 0.6), s.lz]; glide = 0.22; break;
+      case 'water': case 'bite': {
+        const d = Math.max(0.01, Math.hypot(s.x - s.lx, s.z - s.lz)), ux = (s.x - s.lx) / d, uz = (s.z - s.lz) / d;
+        const cxp = s.lx + ux * 2.1 - uz * 1.15, czp = s.lz + uz * 2.1 + ux * 1.15, dl = lakeDepth(s.lx, s.lz), dc = lakeRoom(cxp, czp);
+        if (this.under && s.L.id !== 'worm' && dl > 0.85 && dc > 0.62 && d > 3.4) { under = true; const cy = clamp(s.ly - 0.3, 0.3, Math.max(0.32, dc - 0.3)); p = [cxp, -cy, czp]; t = [s.lx - ux * 0.5, -s.ly - 0.05, s.lz - uz * 0.5]; } else if (s.L.id === 'worm') { p = [s.lx + ux * 3.7 - uz * 1, 1.9, s.lz + uz * 3.7 + ux * 1]; t = [s.lx - ux * 0.4, 0.3, s.lz - uz * 0.4]; zoom = 400; if (d < 7) { p = over(2.6, 2.2, 0.8); } } else { p = over(2.6, 2.2, 0.85); t = [s.lx, 0.1, s.lz]; zoom = H0 + clamp((d - 6) * 13, 0, 260); }
+        break;
+      }
+      case 'fight': {
+        const f = F.f, jump = F.st === 'jump' || F.st === 'rise';
+        if (this.fightUnder && !jump && lakeDepth(f.x, f.z) > 0.9) { under = true; const v = F.a + 1024 * F.dir * -1; p = [f.x + sx(v) * 2 - sx(F.a) * 1.2, -clamp(f.y - 0.2, 0.3, lakeDepth(f.x, f.z) - 0.3), f.z + cx(v) * 2 - cx(F.a) * 1.2]; t = [f.x, -f.y, f.z]; break; }
+        p = over(3.2, 2.3, 1.15); const k = jump ? 0.95 : 0.8;
+        t = [s.x + (f.x - s.x) * k, jump ? 0.3 + F.jumpY * 0.7 : 0.45, s.z + (f.z - s.z) * k]; zoom = H0 + clamp((F.d - (jump ? 4 : 7)) * (jump ? 40 : 9), 0, jump ? 520 : 190); glide = 0.18; break;
+      }
+      case 'land': p = over(2.6, 2.5, 1.3); t = [s.x + fx * 1.6, y0 + 0.1, s.z + fz * 1.6]; break;
+      case 'caught': { const v = a + 90 + Math.round(Math.sin(s.timer * 0.4) * 240); p = [s.x + sx(v) * 2.7, y0 + 1.5, s.z + cx(v) * 2.7]; t = [s.x + cx(v) * 0.62, y0 + 1.15, s.z - sx(v) * 0.62]; glide = 1; break; }
+      case 'sit': this.sitYaw += 0.4; p = [s.x + 5.5 + Math.sin(this.sitYaw * 0.01) * 1.5, y0 + 2.6, s.z - 5.5]; t = [s.x + 2, y0 + 1.4, s.z + 4]; glide = 0.05; break;
+      default: {
+        // Behind her shoulder. With the cabin in the way it swings round to the side
+        // instead of closing in, or she would vanish under the lens at the door.
+        const C = W.CABIN, free = (q) => !(Math.abs(q[0] - C.x) < C.w / 2 + 0.7 && Math.abs(q[2] - C.z) < C.d / 2 + 0.7);
+        const round = (o, back) => [s.x - sx(a + o) * back, y0 + 2.35, s.z - cx(a + o) * back];
+        let o = 0; p = round(0, 3.7);
+        if (!free(p)) for (o = 128; o < 2048; o += 64) { const side = this.swing || 1; if (free(p = round(o * side, 3.4))) { o *= side; break; } if (free(p = round(-o * side, 3.4))) { o *= -side; this.swing = -side; break; } } else this.swing = 0;
+        if (o && !this.swing) this.swing = Math.sign(o);
+        const k = Math.max(0, cx(o)); p[1] = Math.max(p[1], W.ground(p[0], p[2]) + 1.3); t = [s.x + fx * (0.4 + 2.6 * k), y0 + 1.15, s.z + fz * (0.4 + 2.6 * k)];
+        if (this.game.lookBack) { p = [s.x + fx * 3.4, y0 + 2, s.z + fz * 3.4]; t = [s.x, y0 + 1.2, s.z]; }
+      }
+    }
+    if (under !== this.isUnder) { this.isUnder = under; this.camp = null; this.force = true; if (under) this.snd.fx('plop', { vol: 0.3, pitch: 0.6 }); }
+    if (!this.camp || this.camp.mode === 'caught' !== (s.mode === 'caught') || (s.L.id === 'worm' && (s.mode === 'water') !== this.camp.water)) this.camp = { p: p.slice(), t: t.slice(), z: zoom };
+    this.camp.mode = s.mode; this.camp.water = s.mode === 'water' || s.mode === 'bite' ? (s.mode === 'water' || this.camp.water) : false;
+    if (s.mode === 'bite') this.camp.water = true;
+    const c = this.camp;
+    for (let i = 0; i < 3; i++) { c.p[i] += (p[i] - c.p[i]) * glide; c.t[i] += (t[i] - c.t[i]) * Math.min(1, glide * 1.5); }
+    c.z += (zoom - c.z) * (s.mode === 'fight' ? 0.24 : 0.12);
+    // Its goal is clear of the bed, but the lens glides there and may meet a slope on the way.
+    if (under) c.p[1] = Math.min(-0.2, Math.max(c.p[1], 0.3 - lakeRoom(c.p[0], c.p[2])));
+    if (this.shake > 0) this.shake--;
+    const q = this.shake ? (this.shake & 1 ? 5 : -5) : 0;
+    cam.x = Math.round(c.p[0] * M) + q; cam.y = -Math.round(c.p[1] * M); cam.z = Math.round(c.p[2] * M) - q;
+    cam.look(c.t[0] * M, -c.t[1] * M, c.t[2] * M);
+    // Zooming changes the distance to the projection plane, a single GTE register.
+    this.g.gte.H = Math.round(c.z);
+  }
+
+  // --- Drawing ---------------------------------------------------------------------------
+  line(a, b, sag, c0, c1 = c0, o = {}) {
+    const n = 7; let p = a;
+    for (let i = 1; i <= n; i++) { const t = i / n, q = [a[0] + (b[0] - a[0]) * t | 0, a[1] + (b[1] - a[1]) * t + sag * 4 * t * (1 - t) | 0, a[2] + (b[2] - a[2]) * t | 0]; this.g.line3(p, q, c0, { c1, semi: 1, ...o }); p = q; }
+  }
+
+  draw() {
+    const { g, sc, sim: s, angler: m } = this, F = s.fight, w = s.weather();
+    let e = envAt(s.hour, w.cloud);
+    this.camera();
+    if (this.isUnder) e = envUnder(e, -sc.cam.y / M);
+    if (s.mode === 'caught') {                    // a flash on the camera: the first light comes from the lens
+      const dx = sc.cam.x - s.x * M, dz = sc.cam.z - s.z * M, d = Math.hypot(dx, dz) || 1, k = s.timer > 0.62 && s.timer < 0.8 ? 1.5 : 1;
+      e.dirs.splice(0, 3, dx / d * 3700 | 0, -1700, dz / d * 3700 | 0); for (let i = 0; i < 3; i++) e.cols[i] = (70 + e.cols[i] * 0.55) * k;
+    }
+    // Reeds step aside between the lens and whatever the player is looking at.
+    sc.clearing = s.mode === 'walk' || s.mode === 'sit' ? null : [sc.cam.x, sc.cam.z, s.mode === 'caught' ? s.x * M : s.lx * M, s.mode === 'caught' ? s.z * M : s.lz * M, s.x * M, s.z * M];
+    sc.setEnv(e, this.force || s.mode === 'sit'); this.force = false;
+    g.gte.setMatrix(sc.cam.view);
+    const inWater = s.mode === 'water' || s.mode === 'bite';
+    if (this.isUnder) {
+      sc.underwater();
+      for (const f of s.fish) this.fish(f);
+      const lx = s.lx * M | 0, lz = s.lz * M | 0, ly = s.ly * M | 0;
+      if (F) this.fish(F.f);
+      else {
+        const yaw = Math.round((Math.atan2(s.x - s.lx, s.z - s.lz) * 2048) / Math.PI), wob = rsin(s.ticks * 420) * Math.min(1, s.lv) / 4096;
+        drawLure(sc, s.L.id, lx, ly, lz, yaw + (wob * 260 | 0), { roll: s.L.id === 'spinner' ? (s.ticks * 700 * Math.min(1, s.lv * 2)) | 0 : (wob * 500) | 0, pitch: s.falling ? -300 : 0, s: 5600 });
+      }
+      g.gte.setMatrix(sc.cam.view);
+      const up = [s.x * M | 0, 0, s.z * M | 0], k = 0.32; this.g.line3([lx, ly, lz], [lx + (up[0] - lx) * k | 0, Math.min(0, ly - 260), lz + (up[2] - lz) * k | 0], rgb(90, 110, 100), { semi: 2 });
+      sc.wobble(3);
+    } else {
+      sc.outdoor({ rain: w.rain });
+      g.gte.setMatrix(sc.cam.view);
+      sc.flatQuad(TEX.shadow, m.x, m.y - 3, m.z, 44, rgb(70, 70, 70), OT.WORLD, { semi: 3, bias: -2, noFog: true });
+      m.draw(sc);
+      g.gte.setMatrix(sc.cam.view);
+      const tip = m.rodTip, lc = rgb(150, 156, 160);
+      if (s.mode === 'ready' || s.mode === 'charge' || s.mode === 'walk' || (s.mode === 'cast' && s.timer <= 0.2)) {
+        const y = tip[1] + 40; g.line3(tip, [tip[0], y, tip[2]], lc, { semi: 1 }); drawLure(sc, s.L.id, tip[0], y + 6, tip[2], m.yaw + 1024, { pitch: 1024 });
+      } else if (s.mode === 'cast' || inWater || F) {
+        const under = !!F || inWater, jy = F && F.st === 'jump' ? -F.jumpY * M : 0;
+        const b = [s.lx * M | 0, under ? jy | 0 : s.ly * M | 0, s.lz * M | 0], sag = F ? Math.max(0, 40 - F.T) * 2 : inWater ? 70 - Math.min(60, s.lv * 60) : -30;
+        this.line(tip, b, sag, lc, rgb(100, 106, 110));
+        if (s.mode === 'cast') drawLure(sc, s.L.id, b[0], b[1], b[2], m.yaw, { s: 7000 });
+        if (inWater && s.L.id === 'worm') this.float(b);
+        else if (inWater && (s.ticks % 22) === 0 && s.ly < 0.5) this.ring(s.lx, s.lz, 18);
+      }
+      if (F) {
+        const f = F.f, fx = f.x * M | 0, fz = f.z * M | 0;
+        if (F.st === 'jump') drawFish(sc, f.sp.id, fx, -F.jumpY * M | 0, fz, f.yaw, fishUnits(f.sp.id, f.kg, 1.6), { ph: f.ph * 2, amp: 260, pitch: Math.round((F.t / 0.85 - 0.5) * 1500), roll: (rsin(s.ticks * 260) >> 4), noFog: false });
+        else { sc.flatQuad(TEX.shadow, fx, -2, fz, fishUnits(f.sp.id, f.kg, 0.7), rgb(56, 56, 56), OT.WATER, { semi: 3, rx: 26, ry: f.yaw, shift: 11, noFog: true }); if (s.ticks % 9 === 0) this.ring(f.x, f.z, F.st === 'run' ? 60 : 30); }
+      } else for (const f of s.fish) if (f.st === 'follow' && this.sc.depthOf(f.x * M | 0, f.z * M | 0) < 14 * M) sc.flatQuad(TEX.shadow, f.x * M | 0, -2, f.z * M | 0, fishUnits(f.sp.id, f.kg, 0.6), rgb(40, 40, 40), OT.WATER, { semi: 3, rx: 18, ry: f.yaw, shift: 11, noFog: true });
+      if (s.mode === 'caught' && s.caught) this.held();
+      this.effects(s);
+    }
+    this.hud(e);
+  }
+
+  fish(f) {
+    const st = f.st, amp = st === 'strike' || st === 'hooked' ? 170 : 60 + f.v * 60;
+    drawFish(this.sc, f.sp.id, f.x * M | 0, f.y * M | 0, f.z * M | 0, f.yaw, fishUnits(f.sp.id, f.kg, 1.45), { ph: f.ph, amp, curl: -(f.bend || 0) * 0.3 });
+  }
+
+  float(b) {
+    const g = this.g, s = this.sim, dip = s.bite ? s.bite.dip : 0, y = 6 + ((rsin(s.ticks * 130) * 4) >> 12) + (dip * 34 | 0);
+    if (dip > 0.9 && s.bite.open) { if (s.ticks % 5 === 0) this.ring(s.lx, s.lz, 34); return; }
+    const a = [b[0], y, b[2]];
+    for (const dx of [0, 2]) { g.line3([a[0] + dx, y, a[2]], [a[0] + dx, y - 14, a[2]], rgb(214, 206, 190), { sec: OT.WORLD }); g.line3([a[0] + dx, y - 14, a[2]], [a[0] + dx, y - 26, a[2]], rgb(220, 40, 26), { sec: OT.WORLD }); }
+    g.line3([a[0] + 1, y - 26, a[2]], [a[0] + 1, y - 36, a[2]], rgb(240, 180, 40), { sec: OT.WORLD });
+  }
+
+  held() {                                        // the fish across her hands, still arguing
+    const g = this.g, s = this.sim, m = this.angler, c = s.caught, L = fishUnits(c.id, c.kg, 1.25), a = m.hand, b = m.handL;
+    const e = this.sc.env, back = e.back; e.back = [118, 118, 112];                 // she holds it up to the flash
+    const flap = s.timer < 1.6 ? 120 : 36, x = (a[0] + b[0]) >> 1, y = ((a[1] + b[1]) >> 1) - 8, z = (a[2] + b[2]) >> 1;
+    drawFish(this.sc, c.id, x + sx(m.yaw) * 8 | 0, y, z + cx(m.yaw) * 8 | 0, m.yaw + 1024, L, { ph: s.ticks * 260, amp: flap, bias: -3, noFog: true }); e.back = back;
+    // Where its nose and tail are on the screen, for the glints.
+    g.gte.setMatrix(this.sc.cam.view); const end = (k) => (g.gte.point(x + (cx(m.yaw) * k * L / 2) | 0, y, z - (sx(m.yaw) * k * L / 2) | 0) ? [g.gte.x, g.gte.y] : null), n0 = end(-1), n1 = end(1);
+    this.catchAt = n0 && n1 ? [...n0, ...n1] : null;
+  }
+
+  effects(s) {
+    const g = this.g, sc = this.sc;
+    for (const r of s.rings) {
+      const k = r.t / 2.2, v = Math.round(110 * (1 - k));
+      if (sc.depthOf(r.x * M | 0, r.z * M | 0) > 40 * M) continue;
+      sc.flatQuad(TEX.ring, r.x * M | 0, -3, r.z * M | 0, 20 + k * 150 | 0, rgb(v, v, v), OT.WATER, { semi: 2, shift: 11, noFog: true });
+      if (r.jump && r.t < 0.7) { const j = r.t / 0.7; drawFish(sc, 'roach', r.x * M | 0, -Math.sin(j * Math.PI) * 46 | 0, r.z * M | 0, (r.x * 900) & 4095, 44, { ph: r.t * 9000 | 0, amp: 200, pitch: Math.round((0.5 - j) * -1300) }); if (r.t < 0.04) this.snd.fx('plop', { vol: 0.12, pitch: 1.3 }); }
+    }
+    g.gte.setMatrix(sc.cam.view);
+    for (const f of this.fx) {
+      const k = f.t / f.life;
+      if (f.k === 'ring') { const v = Math.round(130 * (1 - k)); sc.flatQuad(TEX.ring, f.x * M | 0, -3, f.z * M | 0, 12 + k * f.s | 0, rgb(v, v, v), OT.WATER, { semi: 2, shift: 11, noFog: true }); g.gte.setMatrix(sc.cam.view); } else if (f.k === 'crown') { const v = Math.round(140 * (1 - k)); g.billboard(TEX.splash, f.x * M | 0, 6, f.z * M | 0, f.s * (0.7 + k * 0.6) | 0, f.s * Math.sin(Math.min(1, k * 1.6) * 2.6) * 1.3 | 0, { semi: 2, color: rgb(v, v, v), noFog: true, bias: -4 }); } else {
+        const t = f.t / 30, y = -(f.vy * t - 4.9 * t * t) * M | 0;
+        if (y < 0 && g.gte.point((f.x + f.vx * t) * M | 0, y, (f.z + f.vz * t) * M | 0)) { const S = g.gte.z < 700 ? 2 : 1; g.tile(g.gte.x, g.gte.y, S, S, rgb(200, 214, 224), { sec: OT.WORLD, z: g.gte.z >> 4 }); }
+      }
+    }
+  }
+
+  // --- Gauges --------------------------------------------------------------------------------
+  // Clock top left, tackle top right, messages above the middle, buttons at the
+  // bottom. The one thing that cannot wait is in big letters.
+  hud() {
+    const { g, ui, sim: s } = this, F = s.fight, L = s.L, grey1 = rgb(118, 122, 126);
+    if (this.game.hideHud) return;
+    if (this.demo) { if ((this.game.t >> 4) & 1) ui.call('', 'DEMO', 160, 38); }
+    if (s.mode === 'caught') return;
+    this.clock();
+    if (s.mode === 'walk' || s.mode === 'ready' || this.lureT > 0) this.lureBox(L);
+    const btn = [];
+    switch (s.mode) {
+      case 'walk': if (s.waterAhead()) btn.push(['x', 'Cast']); if (s.near) btn.push(['o', s.near === 'cabin' ? 'Go in' : 'Sit down']); if (Math.abs(s.speed) > 0.3 && s.speed < 4) btn.push(['s', 'Run']); break;
+      case 'ready': btn.push(['x', 'Hold to cast'], [['left', 'right'], 'Aim'], ['o', 'Back']); break;
+      case 'charge': {
+        const x = 90, y = 200; ui.gauge(x, y, 140, 9, s.power, rgb(60, 150, 90), s.power > 0.93 ? rgb(255, 240, 150) : rgb(230, 170, 60)); g.tile(x + 130, y - 4, 2, 17, rgb(250, 240, 200), { z: 3 }); break;
+      }
+      case 'water': {
+        const d = Math.hypot(s.x - s.lx, s.z - s.lz), worm = L.id === 'worm', t = worm ? '' : `${s.ly.toFixed(1)} m deep`, u = `${d.toFixed(0)} m out`;
+        ui.plate(14, worm ? 190 : 177, Math.max(ui.width(t), ui.width(u)) + 10, worm ? 15 : 28);
+        if (t) ui.text(t, 18, 178, { color: grey1 }); ui.text(u, 18, 191, { color: grey1 });
+        if (worm) btn.push(['x', 'Reel in']); else btn.push(['x', 'Reel'], ['L1', 'Slow'], ['R1', 'Fast'], ['o', 'Twitch'], ['t', 'View']);
+        this.pace(s); this.interest(s); break;
+      }
+      case 'bite': if (s.bite.open) this.strike(s); break;
+      case 'fight': this.fightHud(F); break;
+      default:
+    }
+    if (btn.length && !this.demo) ui.prompts(btn, 160, this.game.meter ? 192 : 211);
+    if (this.toastT > 0) ui.note(this.toast, 62, { color: this.toastT < 8 ? COL.dim : COL.text });
+    else if (this.lureT > 0) ui.note(L.note, 62); else if (this.hintKey && this.hintT > 20 && !s.flags['h_' + this.hintKey] && HINTS[this.hintKey] && !this.demo) ui.note(HINTS[this.hintKey], 62, { color: rgb(140, 126, 86) });
+  }
+
+  // Day and hour, and while walking the page to go for next.
+  clock() {
+    const { ui, sim: s } = this, w = s.weather(), sky = w.rain > 0.05 ? 'Rain' : w.cloud > 0.4 ? 'Overcast' : '', a = `Day ${s.day}  ${clock(s.hour)}${sky ? '  ' + sky : ''}`, n = s.mode === 'walk' && !this.demo ? goal(s) : null;
+    const l = n ? [a, n[0], n[1]] : [a]; ui.plate(14, 13, Math.max(...l.map((t) => ui.width(t))) + 10, l.length * 13 + 4);
+    l.forEach((t, i) => ui.text(t, 18, 15 + i * 13, { color: i === 1 ? COL.gold : i ? rgb(118, 122, 126) : COL.text }));
+  }
+
+  // The tackle on the line, between the two buttons that change it.
+  lureBox(L) {
+    const { g, ui, sim: s } = this, uv = { spinner: [0, 0], spoon: [0, 16], plug: [0, 32], jig: [0, 48], worm: [32, 0], red: [32, 16] }[L.id];
+    if (this.lureT > 0) this.lureT--;
+    const a = ui.buttonWidth('L1'), b = ui.buttonWidth('R1'), name = `${L.name} ×${s.stock[L.id]}`, w = Math.max(a + b + 42, ui.width(name)), x = 302 - w, m = x + (w >> 1);
+    ui.plate(x - 5, 13, w + 9, 33);
+    ui.button('L1', m - 19 - a, 17); ui.button('R1', m + 19, 17);
+    if (L.id === 'worm') g.tile(m - 6, 21, 12, 5, rgb(196, 112, 96), { z: 4 }); else g.sprite(TEX.lures, m - 16, 15, { u: uv[0], v: uv[1], w: 32, h: 16, z: 4 });
+    ui.text(name, 302, 32, { align: 2, color: COL.gold });
+  }
+
+  pace(s) {                                       // how fast the lure is moving, as five pips
+    if (s.L.id === 'worm') return;
+    const n = Math.round(clamp(s.lv / 1.75, 0, 1) * 5), { g, ui } = this;
+    ui.plate(256, 177, 50, 28); ui.text('Pace', 302, 178, { align: 2, color: rgb(118, 122, 126) });
+    for (let i = 0; i < 5; i++) g.tile(262 + i * 8, 199 - i, 6, 3 + i, i < n ? rgb(210, 170, 80) : rgb(70, 78, 88), { z: 5 });
+  }
+
+  // How much the fish behind the lure likes it, and if it does not, why.
+  interest(s) {
+    let f = null; for (const q of s.fish) if (q.st === 'follow' && (!f || q.i > f.i)) f = q;
+    if (!f) { this.whyT = 0; return; }
+    this.whyT = f.good ? 0 : (this.whyT || 0) + 1;
+    const { g, ui } = this, x = 110, y = 189, good = this.whyT < 8, t = good ? 'It likes that' : f.why;
+    ui.plate(x - 8, y - 16, 116, 32);
+    ui.text(t, 160, y - 15, { align: 1, color: good ? COL.green : COL.hot });
+    ui.gauge(x, y, 100, 7, clamp(f.i, 0, 1), good ? rgb(50, 120, 80) : rgb(110, 60, 40), good ? rgb(150, 210, 100) : rgb(200, 110, 60));
+    const k = this.game.t >> 2 & 1; for (let i = 0; i < 3; i++) g.tile(good ? x + 104 + k + i : x - 5 - k - i, y + i, 1, 7 - i * 2, good ? rgb(150, 210, 100) : rgb(200, 110, 60), { z: 4 });
+  }
+
+  // A bite: the button, and the time that is left for it.
+  strike(s) {
+    const { g, ui } = this, b = s.bite, k = clamp(1 - b.t / b.window, 0, 1);
+    if ((s.ticks & 7) < 6) ui.call('o', 'Strike!', 160, 60, rgb(200, 130, 50));
+    g.tile(120, 88, 80, 5, rgb(16, 18, 24), { z: 5 }); g.tile(121, 89, 78 * k | 0, 3, rgb(240, 170, 60), { z: 4 });
+  }
+
+  fightHud(F) {
+    const { g, ui, sim: s } = this, x = 80, y = 206, T = F.T / 100, hot = F.T > 88, grey1 = rgb(118, 122, 126);
+    const c0 = F.T < 14 ? rgb(70, 90, 130) : rgb(60, 140, 90), c1 = hot ? rgb(255, 60 + (s.ticks & 2) * 50, 40) : F.T > 70 ? rgb(230, 170, 50) : rgb(130, 200, 90);
+    ui.plate(38, y - 22, 246, 36);
+    // Blue end: too slack. Red end: about to snap. Anything between is fine.
+    ui.gauge(x, y, 160, 9, Math.min(1, T), c0, c1, { zones: [[0, 22, rgb(28, 44, 84)], [141, 160, rgb(104, 26, 20)]] }); g.tile(x + 141, y - 2, 1, 13, rgb(255, 90, 60), { z: 3 }); g.tile(x + 22, y - 2, 1, 13, rgb(120, 140, 200), { z: 3 });
+    ui.text('Line', x - 6, y - 2, { align: 2, color: grey1 }); ui.text(`${F.d.toFixed(0)} m`, x + 168, y - 2);
+    ui.gauge(x, y - 13, 100, 4, F.S, rgb(90, 60, 50), rgb(190, 100, 70)); ui.text('Fish', x - 6, y - 18, { align: 2, color: grey1 });
+    if (this.demo) return;
+    if (F.net) ui.call('o', 'Net it!', 160, 146);
+    else if (hot) { if (s.ticks & 4) ui.call('', 'Stop reeling!', 160, 146, rgb(200, 80, 56)); } else if (F.T < 14 && F.slack > 0.3) ui.call('x', 'Reel!', 160, 146, rgb(100, 140, 190));
+    if (F.st === 'rise' || F.st === 'jump') ui.call('up', 'Lower the rod', 160, 58);
+    else if (F.st === 'run') { const l = F.dir > 0, b = (s.ticks >> 2) & 1; ui.call(l ? 'left' : 'right', F.counter ? 'Hold it!' : 'Lean', l ? 64 - b * 3 : 256 + b * 3, 106, F.counter ? rgb(96, 160, 96) : COL.gold); }
+  }
+}
+
+// What to do next, in two short lines.
+export function goal(s) {
+  if (s.log.berta) return null;
+  if (s.entries >= 7 && !s.flags.red) return ['Next: the last page', 'Look at the photo in the cabin'];
+  const n = nextPage(s); if (!n) return null;
+  return [`Next: ${n.s.name}`, `${n.s.place}${n.now ? '' : ', ' + n.s.when}, ${n.s.use}`];
+}
+
+export { PAD };
