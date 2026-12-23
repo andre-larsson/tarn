@@ -7,7 +7,7 @@ import { OT, rgb } from '../lib/gfx.js';
 import { envAt, envUnder } from './env.js';
 import { DAWN } from './night.js';
 import { Angler, drawFish, drawLure } from './actor.js';
-import { PAD } from './sim.js';
+import { PAD, GEARS, TIRED, SLACK, TIGHT, RED } from './sim.js';
 import { byId, lengthOf, nextPage } from './species.js';
 import { COL } from './ui.js';
 import * as W from './world.js';
@@ -24,13 +24,21 @@ export const fishUnits = (id, kg, k = 1.3) => Math.round(lengthOf(byId[id], kg) 
 // What to change when a fish turns away.
 const ADVICE = { 'Too slow': 'Reel faster.', 'Too fast': 'Reel slower.', 'Too still': 'Keep it moving.', 'Too high': 'Let it sink first.', 'Too deep': 'Keep it higher.', 'Not its lure': 'Try another lure.', 'It can see you': 'It saw you.' };
 // Said once each, while the thing is happening. {x} is drawn as the button.
-const HINTS = {
+export const HINTS = {
   walk: 'Walk with {up} {left} {right}. Go out on the jetty and face the water.', face: 'Good spot. Press {x} to get the rod ready.',
   ready: 'Hold {x}. Let go near the white line.', water: 'Hold {x} to reel in. Watch for a fish behind the lure.',
   worm: 'Wait. Small dips are only nibbles. When the float goes under, strike with {o}.',
-  follow: 'It is following. Fill the bar to make it bite.', fight: 'Hold {x} to reel. Let go when the line turns red.',
-  run: 'Now it runs. Lean the way the arrow points.',
+  pace: 'Pace is how fast you reel. Hold {R1} to reel fast, {L1} to reel slowly.',
+  follow: 'It is following. Fill the bar to make it bite.',
+  line: 'Line: how hard it is pulled. Hold {x} to reel, and let go before the red, or it snaps.',
+  lean: 'When the fish runs, lean the way the arrow points. That tires it faster.',
+  tire: 'Fish: its strength. A tight line wears it down. Below the mark, you can net it.',
 };
+
+// A fight teaches one thing at a time, each long enough to read, whatever the fish does.
+const LESSONS = ['line', 'lean', 'tire'], LESSON = 170;
+// The button that reels at the pace a fish likes best.
+export const gearFor = ([a, b]) => Object.keys(GEARS).reduce((p, q) => (Math.abs(GEARS[q] - (a + b) / 2) < Math.abs(GEARS[p] - (a + b) / 2) ? q : p));
 
 export class Play {
   constructor(game, sim, o = {}) {
@@ -69,8 +77,9 @@ export class Play {
     this.sounds();
     for (const f of this.fx) f.t++;
     this.fx = this.fx.filter((f) => f.t < f.life);
+    // A hint waits while something else is in its place, so that it is there long enough to read.
+    if (!(this.toastT > 0 || this.lureT > 0 || (s.fight && this.jumping(s.fight)))) this.hintT++;
     if (this.toastT > 0) this.toastT--;
-    this.hintT++;
     this.teach();
     if (s.mode === 'caught' && s.timer > 0.3 && !this.demo) this.game.trophy(this);
     else if (s.mode === 'caught' && this.demo && s.timer > 4) s.done();
@@ -78,11 +87,12 @@ export class Play {
 
   teach() {
     const s = this.sim, m = s.mode;
-    const F = s.fight, chased = m === 'water' && s.fish.some((f) => f.st === 'follow');
-    const k = m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : 'water') : m === 'fight' ? (F.st === 'run' ? 'run' : F.st === 'rise' || F.st === 'jump' || F.net ? '' : 'fight') : '';
+    const chased = m === 'water' && s.fish.some((f) => f.st === 'follow');
+    const k = m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : s.flags.h_water ? 'pace' : 'water') : m === 'fight' ? LESSONS.find((q) => !s.flags['h_' + q]) || '' : '';
     if (k !== this.hintKey) this.learned(this.hintKey);
     if (k) this.hint(k);
-    if (k === 'fight' && s.fight.time > 12) this.learned('fight');
+    if (m === 'fight' && this.hintT > LESSON) this.learned(k);
+    if ((k === 'water' && s.timer > 6) || (k === 'pace' && s.gear && s.gear !== GEARS.x)) this.learned(k);
     if (k === 'worm' && s.timer > 12) this.learned('worm');
     if (m === 'walk' && s.catches > 0) for (const q of ['walk', 'face']) s.flags['h_' + q] = 1;
   }
@@ -381,7 +391,7 @@ export class Play {
       default:
     }
     if (btn.length && !this.demo) ui.prompts(btn, 160, this.game.meter ? 192 : 211);
-    if (s.mode === 'bite' && s.bite.open) return;                   // nothing else to read now
+    if ((s.mode === 'bite' && s.bite.open) || (F && this.jumping(F))) return;                   // nothing else to read now
     if (this.toastT > 0) ui.note(this.toast, 62, { color: this.toastT < 8 ? COL.dim : COL.text });
     else if (this.lureT > 0) ui.note(L.note, 62); else if (this.hintKey && this.hintT > 20 && !s.flags['h_' + this.hintKey] && HINTS[this.hintKey] && !this.demo) ui.note(HINTS[this.hintKey], 62, { color: rgb(140, 126, 86) });
   }
@@ -419,9 +429,11 @@ export class Play {
     if (!f) { this.whyT = 0; return; }
     if (f !== this.whyF) { this.whyF = f; this.whyT = 0; }           // a new fish has not judged the lure yet
     this.whyT = f.good ? 0 : this.whyT + 1;
-    const { g, ui } = this, x = 110, y = 189, good = this.whyT < 8 || !f.why, tip = good && f.tip, t = tip || (good ? 'It likes that' : f.why);
-    ui.plate(x - 8, y - 16, 116, 32);
-    ui.text(t, 160, y - 15, { align: 1, color: tip ? COL.gold : good ? COL.green : COL.hot });
+    const { g, ui } = this, x = 110, y = 189, good = this.whyT < 8 || !f.why, tip = good && f.tip, say = tip || (good ? 'It likes that' : f.why);
+    // About the pace, name the button that reels as this fish likes it.
+    const t = s.L.id !== 'worm' && /fast|slow|still/i.test(say) ? `${say}, use {${gearFor(f.sp.band)}}` : say, w = Math.max(116, ui.richWidth(t) + 12);
+    ui.plate(160 - (w >> 1), y - 16, w, 32);
+    ui.rich(t, 160, y - 15, { align: 1, color: tip ? COL.gold : good ? COL.green : COL.hot });
     ui.gauge(x, y, 100, 7, clamp(f.i, 0, 1), tip ? rgb(120, 90, 40) : good ? rgb(50, 120, 80) : rgb(110, 60, 40), tip ? rgb(230, 180, 80) : good ? rgb(150, 210, 100) : rgb(200, 110, 60));
     const k = this.game.t >> 2 & 1; for (let i = 0; i < 3; i++) g.tile(good ? x + 104 + k + i : x - 5 - k - i, y + i, 1, 7 - i * 2, good ? rgb(150, 210, 100) : rgb(200, 110, 60), { z: 4 });
   }
@@ -437,18 +449,26 @@ export class Play {
     g.tile(x + 10, y + h - 14, w - 20, 8, rgb(58, 44, 34), { z: 5 }); g.tile(x + 10, y + h - 14, Math.round((w - 20) * k), 8, bar, { z: 4 });
   }
 
+  // The rod has to go down before the fish is out of the water. After that it is too late to say.
+  jumping(F) { return F.st === 'rise' || (F.st === 'jump' && !F.jumped); }
+
+  // Two bars, and a word for each: how much strength the fish has left, and how
+  // hard the line is pulled. The mark on the first is where the net will hold it.
   fightHud(F) {
-    const { g, ui, sim: s } = this, x = 80, y = 206, T = F.T / 100, hot = F.T > 88, grey1 = rgb(118, 122, 126);
-    const c0 = F.T < 14 ? rgb(70, 90, 130) : rgb(60, 140, 90), c1 = hot ? rgb(255, 60 + (s.ticks & 2) * 50, 40) : F.T > 70 ? rgb(230, 170, 50) : rgb(130, 200, 90);
-    ui.plate(38, y - 22, 246, 36);
+    const { g, ui, sim: s } = this, x = 62, y = 206, W1 = 100, W2 = 160, grey1 = rgb(118, 122, 126), hot = F.T > RED, slack = F.T < SLACK, tight = F.T > TIGHT, tired = F.S < TIRED, at = (v) => Math.round(W2 * v / 100), mark = Math.round(W1 * TIRED);
+    ui.plate(28, y - 22, 266, 36);
+    ui.text('Fish', x - 6, y - 18, { align: 2, color: grey1 });
+    ui.gauge(x, y - 14, W1, 5, F.S, tired ? rgb(50, 120, 80) : rgb(120, 70, 50), tired ? rgb(150, 210, 100) : rgb(210, 120, 80)); g.tile(x + mark, y - 17, 1, 11, rgb(150, 210, 100), { z: 3 });
+    ui.text(tired ? 'Tired' : F.S < 0.75 ? 'Tiring' : 'Strong', x + W1 + 8, y - 18, { color: tired ? COL.green : COL.text }); ui.text(`${F.d.toFixed(0)} m`, 288, y - 18, { align: 2, color: grey1 });
     // Blue end: too slack. Red end: about to snap. Anything between is fine.
-    ui.gauge(x, y, 160, 9, Math.min(1, T), c0, c1, { zones: [[0, 22, rgb(28, 44, 84)], [141, 160, rgb(104, 26, 20)]] }); g.tile(x + 141, y - 2, 1, 13, rgb(255, 90, 60), { z: 3 }); g.tile(x + 22, y - 2, 1, 13, rgb(120, 140, 200), { z: 3 });
-    ui.text('Line', x - 6, y - 2, { align: 2, color: grey1 }); ui.text(`${F.d.toFixed(0)} m`, x + 168, y - 2);
-    ui.gauge(x, y - 13, 100, 4, F.S, rgb(90, 60, 50), rgb(190, 100, 70)); ui.text('Fish', x - 6, y - 18, { align: 2, color: grey1 });
+    const c0 = slack ? rgb(70, 90, 130) : rgb(60, 140, 90), c1 = hot ? rgb(255, 60 + (s.ticks & 2) * 50, 40) : tight ? rgb(230, 170, 50) : rgb(130, 200, 90);
+    ui.text('Line', x - 6, y - 2, { align: 2, color: grey1 });
+    ui.gauge(x, y, W2, 9, Math.min(1, F.T / 100), c0, c1, { zones: [[0, at(SLACK), rgb(28, 44, 84)], [at(RED), W2, rgb(104, 26, 20)]] }); g.tile(x + at(RED), y - 2, 1, 13, rgb(255, 90, 60), { z: 3 }); g.tile(x + at(SLACK), y - 2, 1, 13, rgb(120, 140, 200), { z: 3 });
+    ui.text(hot ? 'Too tight' : tight ? 'Tight' : slack ? 'Slack' : 'Good', x + W2 + 8, y - 2, { color: hot ? COL.hot : tight ? COL.gold : slack ? COL.blue : COL.green });
     if (this.demo) return;
     if (F.net) ui.call('o', 'Net it!', 160, 146);
-    else if (hot) { if (s.ticks & 4) ui.call('', 'Stop reeling!', 160, 146, rgb(200, 80, 56)); } else if (F.T < 14 && F.slack > 0.3) ui.call('x', 'Reel!', 160, 146, rgb(100, 140, 190));
-    if (F.st === 'rise' || F.st === 'jump') ui.call('up', 'Lower the rod', 160, 58);
+    else if (hot) { if (s.ticks & 4) ui.call('', 'Stop reeling!', 160, 146, rgb(200, 80, 56)); } else if (slack && F.slack > 0.3) ui.call('x', 'Reel!', 160, 146, rgb(100, 140, 190));
+    if (this.jumping(F)) ui.call('up', 'Lower the rod', 160, 58);
     else if (F.st === 'run') { const l = F.dir > 0, b = (s.ticks >> 2) & 1; ui.call(l ? 'left' : 'right', F.counter ? 'Hold it!' : 'Lean', l ? 64 - b * 3 : 256 + b * 3, 106, F.counter ? rgb(96, 160, 96) : COL.gold); }
   }
 }

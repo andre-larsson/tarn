@@ -17,7 +17,7 @@ Address: https://a403.space/tarn/
 | ○ | C, L | Use, sit down | Twitch, strike, net |
 | □ | Z, Shift, J | Run | |
 | △ | V, I | | Change view |
-| L1, R1 | Q, E | Change lure | Reel slower, faster |
+| L1, R1 | Q, E | Change lure | Hold to reel slowly, fast |
 | Start | Enter, Esc | Pause | Pause |
 
 L1+L2+R1+R2+Start+Select resets the console (Q, 1, E, 3, Enter, Backspace). Phones get an on-screen pad.
