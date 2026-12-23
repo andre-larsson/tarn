@@ -77,7 +77,7 @@ export const BODY = {};
   // The head is an eight-sided barrel. Three sides carry the face, two the hair
   // beside it, and the back is left out: the hair behind it covers that.
   const F = TEX.face, strip = [[42, 22], [16, 32], [0, 22]];
-  BODY.head = new Loft().tube([[-30, 12, 13, 0], [-22, 15, 16, 0], [-8, 15, 17, 1], [4, 9, 11, 4]], 8, {
+  BODY.head = new Loft().tube([[-30, 12, 13, 0], [-22, 15, 16, 0], [-9, 15, 17, 1], [2, 10, 12, 3]], 8, {
     phase: 0.5, capColor: SKIN,
     pick: (i, r) => {
       const k = [1, 2, 3].indexOf(i);        // sides facing +Z (angles 45..180)

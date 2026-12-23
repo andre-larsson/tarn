@@ -377,6 +377,13 @@ export class Gfx {
       }
     }
     gte.ticks += w * w * 34;
+    // Ground that reaches behind the camera gets its underlay here, as the two clipped triangles it is made of.
+    if (near && quad && F.lod && tex && this.t.seams) {
+      const e = [0, n, n * w, n * w + n], was = e.map((g) => GC[g]), under = { tex: null, both: F.both }, back = bias + 2 + ((Math.max(...e.map((g) => IZ[g])) >> k) >> shift);
+      e.forEach((g) => { GC[g] = mulRgb(mulRgb(GC[g], tex.avg), this.tint); });
+      this.clipped(under, e[0], e[1], e[2], e[2], sec, back, shift, noFog, k, cull); this.clipped(under, e[1], e[3], e[2], e[2], sec, back, shift, noFog, k, cull);
+      e.forEach((g, q) => { GC[g] = was[q]; });
+    }
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const p0 = j * w + i, p1 = p0 + 1, p2 = p0 + w, p3 = p2 + 1;

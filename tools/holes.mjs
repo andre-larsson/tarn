@@ -18,7 +18,8 @@ const M = 128, KEY = 0x7c1f, STEP = 6;
 export const game = () => { const G = new Game({ assets: { cabin: null }, store: { getItem: () => null, setItem() {}, removeItem() {} } }); G.reload(); G.sc.setEnv(envAt(12, 0), true); return G; };
 
 // Share of the pixels that should show ground within 8 m but do not.
-export function holes(G, cam, H, under) {
+// `far`: look that far instead, up to the wall of forest, for a view on foot.
+export function holes(G, cam, H, under, far = 0) {
   const g = G.g, sc = G.sc, y0 = () => (g.buf ? 240 : 0), was = { dither: g.t.dither, clear: g.clearColor };
   Object.assign(sc.cam, cam); sc.cam.update(); g.gte.H = H; g.t.dither = false; g.clearColor = 0xff00ff;
   g.begin();
@@ -28,11 +29,13 @@ export function holes(G, cam, H, under) {
   else for (const s of list) g.draw(W.LANDMESH[s], sc.cam.view, { sec: OT.WORLD, bias: 20, sub: 1300, tint: 0x808080 });
   g.end(); g.t.dither = was.dither; g.clearColor = was.clear;
   const V = G.gpu.vram, m = sc.cam.view.m, at = y0(); let want = 0, miss = 0;
-  for (let py = 2; py < 240; py += STEP) for (let px = 2; px < 320; px += STEP) {
+  const step = far ? 2 * STEP : STEP;
+  for (let py = 2; py < 240; py += step) for (let px = 2; px < 320; px += step) {
     const a = (px - 160) / H, b = (py - 120) / H, d = [0, 1, 2].map((c) => (m[c] * a + m[3 + c] * b + m[6 + c]) / 4096);
-    for (let t = 0.02; t < 8; t += 0.04) {
+    for (let t = 0.02; t < (far || 8); t += far ? 0.04 + t * 0.02 : 0.04) {
       const x = cam.x / M + d[0] * t, y = cam.y / M + d[1] * t, z = cam.z / M + d[2] * t, h = W.ground(x, z);
       if (under ? y < 0 : h < 0.1) { if (under) break; if (y > 0) break; continue; }   // through the surface, or over the lake
+      if (far) { const i = W.wedge(x, z), n = (i + 1) % 64, wall = W.WALLAT[i] && W.WALLAT[n] ? Math.min(W.WALLAT[i], W.WALLAT[n]) - 0.3 : 41; if (W.wet(i) || W.shoreDist(x, z) > wall) break; }
       if (y > -h + 0.12) { want++; if ((V[(at + py) * 1024 + px] & 0x7fff) === KEY) miss++; break; }
     }
   }
@@ -41,7 +44,7 @@ export function holes(G, cam, H, under) {
 
 // Cameras from a bot's real fishing, and a grid of casts all around the lake.
 const FISH = ['perch', 'pike', 'trout', 'zander', 'tench', 'berta'];
-export const PARTS = [...FISH, 'grid0', 'grid1'];
+export const PARTS = [...FISH, 'grid0', 'grid1', 'walk0', 'walk1', 'walk2'];
 export function* views(G, part, { frames = 1500, every = 5, step = 2 } = {}) {
   const pose = (p, kind) => ({ kind, under: p.isUnder, H: G.g.gte.H, cam: { x: G.sc.cam.x, y: G.sc.cam.y, z: G.sc.cam.z, yaw: G.sc.cam.yaw, pitch: G.sc.cam.pitch }, sim: p.sim });
   for (const id of FISH) {
@@ -50,6 +53,8 @@ export function* views(G, part, { frames = 1500, every = 5, step = 2 } = {}) {
     const p = new Play(G, sim), bot = new Bot(new Rng(4), 0.8, id); G.go(p, true); G.trophy = () => sim.done();
     for (let i = 0; i < frames; i++) { sim.step(bot.pad(sim) & ~PAD.START); if (sim.mode === 'caught') sim.done(); p.camera(); if (i % every === 0) yield pose(p, `${sim.mode}${p.isUnder ? ' (under)' : ''}`); }
   }
+  // On foot, everywhere she can stand, looking in eight directions.
+  if (part.startsWith('walk')) { const sim = new Sim(1), p = new Play(G, sim); let i = 0; for (let x = -92; x < 96; x += 3) for (let z = -92; z < 96; z += 3) { if (!sim.canStand(x, z) || i++ % 3 !== +part[4]) continue; for (let k = 0; k < 8; k++) { Object.assign(sim, { x, z, yaw: (k * 512 + i * 170) & 4095, mode: 'walk', speed: 0 }); p.camp = null; p.camera(); yield { ...pose(p, 'on foot'), far: 26, at: [x, z] }; } } }
   if (part.startsWith('grid')) for (let k = +part[4]; k < 32; k += step) for (const out of [6, 12, 20, 32]) for (const f of [0.3, 0.7, 1]) {
     const sim = new Sim(1), p = new Play(G, sim), i = k * 2, a = k * Math.PI / 16, r = W.RADIUS[i] + 1; sim.x = Math.cos(a) * r; sim.z = Math.sin(a) * r;
     sim.lx = Math.cos(a) * (r - out); sim.lz = Math.sin(a) * (r - out); const dep = W.depthAt(sim.lx, sim.lz); if (dep < 0.86) continue;
@@ -61,9 +66,9 @@ const ALL = Math.ceil(240 / STEP) * Math.ceil(320 / STEP);
 export function measure(G, part, o) {
   const T = {}, bad = [];
   for (const v of views(G, part, o)) {
-    const r = holes(G, v.cam, v.H, v.under), t = T[v.kind] || (T[v.kind] = { n: 0, hit: 0, want: 0, miss: 0, worst: 0, drop: 0, gpu: 0, cpu: 0 });
-    t.n++; t.want += r.want; t.miss += r.miss; if (r.miss / ALL > 0.01) t.hit++; t.worst = Math.max(t.worst, r.miss / ALL); t.drop += r.last.dropped; t.gpu += r.last.gpu; t.cpu += r.last.cpu;
-    bad.push([r.miss, { kind: v.kind, cam: v.cam, H: v.H, under: v.under }]);
+    const r = holes(G, v.cam, v.H, v.under, v.far), t = T[v.kind] || (T[v.kind] = { n: 0, hit: 0, want: 0, miss: 0, worst: 0, drop: 0, gpu: 0, cpu: 0 });
+    t.n++; t.want += r.want; t.miss += r.miss; const share = r.miss / (v.far ? ALL / 4 : ALL); if (share > 0.01) t.hit++; t.worst = Math.max(t.worst, share); t.drop += r.last.dropped; t.gpu += r.last.gpu; t.cpu += r.last.cpu;
+    bad.push([r.miss, { kind: v.kind, cam: v.cam, H: v.H, under: v.under, at: v.at }]);
   }
   return { T, bad: bad.sort((a, b) => b[0] - a[0]).slice(0, 40) };
 }

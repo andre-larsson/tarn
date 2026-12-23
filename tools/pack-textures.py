@@ -166,7 +166,15 @@ for y in range(32):
 add('net', a, fog=1)
 
 # Linda: a face, and one shared atlas of cloth.
-a = tile('c_face', 64, 64, seam=False, sat=1.15, con=1.15)
+# The picture is cropped from the brows to the lips. On the head it needs a forehead, cheeks and
+# a chin round it, so it is set into a larger piece of the same skin, with a soft border.
+def face(w=54, h=46, x=5, y=10, soft=3.0):
+    im = raw('c_face').convert('RGB').resize((w, h), Image.BOX).filter(ImageFilter.UnsharpMask(1, 60, 0)); a = np.asarray(im, dtype=np.float64)
+    skin = np.median(a[int(h * .55):int(h * .72), :int(w * .3)].reshape(-1, 3), axis=0); yy, xx = np.mgrid[0:64, 0:64]
+    d = np.minimum(np.minimum(xx - x, x + w - 1 - xx), np.minimum(yy - y, y + h - 1 - yy)); k = np.clip((d + 1) / soft, 0, 1)[..., None]
+    big = a[np.clip(yy - y, 0, h - 1), np.clip(xx - x, 0, w - 1)]; out = skin * (1 - k) + big * k
+    return grade(np.dstack([out, np.full((64, 64), 255.)]), sat=1.12, con=1.22, bright=1.05)
+a = face()
 add('face', a, fog=1)
 im = Image.new('RGB', (64, 64))
 px = np.zeros((64, 64, 3))

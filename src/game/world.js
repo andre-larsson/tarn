@@ -258,7 +258,7 @@ function flipUV(uv, k) {                    // the same tile, turned eight ways,
 
 // The edge of the dense forest, as pictures on upright walls: metres from the shore for each
 // spoke, or 0 where there is none. Trees of their own stand in front of it.
-const WALLAT = Array.from({ length: SPOKES }, (_, i) => (i >= 12 && i <= 16 ? 14.6 : i >= 20 && i <= 61 ? (i >= 27 && i <= 38 ? 16.8 + 8.2 * Math.min(1, (i - 26) / 3, (39 - i) / 3) : i >= 54 ? 14.6 : 16.8) : 0));
+export const WALLAT = Array.from({ length: SPOKES }, (_, i) => (i >= 12 && i <= 16 ? 14.6 : i >= 20 && i <= 61 ? (i >= 27 && i <= 38 ? 16.8 + 8.2 * Math.min(1, (i - 26) / 3, (39 - i) / 3) : i >= 54 ? 14.6 : 16.8) : 0));
 export const WOODMESH = [], WOODREFL = [];
 export const SLICES = 16;
 export const LANDMESH = [], SEAMESH = [], BEDMESH = [], BEDMESH_U = [], SHOREREFL = [], WATERMESH = [];   // SEAMESH: the stream, the outlet and the sea
@@ -294,7 +294,7 @@ export const LANDMESH = [], SEAMESH = [], BEDMESH = [], BEDMESH_U = [], SHOREREF
         const at = [idx[k + 1][j + 1], idx[k][j + 1], idx[k + 1][j], idx[k][j]], open = wet(i) || (dn > 0.99 && j === LAND.length - 2);
         // Open water beyond the shoreline. Coloured by the sky, once per frame.
         if (open) { const p = [[n, j + 1], [i, j + 1], [n, j], [i, j]].map(([q, r]) => sea.vert(...[0, 1, 2].map((c) => land.v[(q === n ? idx[k + 1] : idx[k])[r] * 3 + c]))); sea.face(p, { c: [j, j, j, j], lod: true }); continue; }
-        if (j >= (glade ? 6 : 5) && WALLAT[i] && WALLAT[n] && dn < 0.5) continue;          // behind the wall of forest
+        if (WALLAT[i] && WALLAT[n] && LAND[j] >= Math.max(WALLAT[i], WALLAT[n]) && dn < 0.5) continue;          // all of it behind the wall of forest
         let tex = [reedy ? TEX.bed : TEX.sand, reedy ? TEX.path : TEX.sand, TEX.meadow, TEX.meadow, glade ? TEX.meadow : TEX.floor, TEX.floor, TEX.floor, TEX.floor][j];
         if (dn > 0.5) tex = OPEN(i) ? TEX.sand : [TEX.sand, TEX.sand, TEX.meadow, TEX.floor, TEX.meadow, TEX.sand, TEX.sand, TEX.sand][j]; else if (dn > 0) tex = [TEX.sand, TEX.sand, TEX.meadow, TEX.floor, TEX.floor, TEX.meadow, TEX.sand, TEX.sand][j];
         // The ragged border between grass and sand: at the lake, and on the back of the dunes.

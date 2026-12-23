@@ -59,6 +59,9 @@ A playtest showed large pieces of the lake bed missing near the camera. Measured
 - `ground()` was up to 1.4 m off the drawn bed in the middle of the lake, so the camera could be under it. Now they match.
 - Whole wedges were skipped when the camera looked down. The visibility test now counts the depth of the bed.
 - The bots had missed it because they fish in mid-water. The tests now also cast to the bottom, all around the lake.
+- **Gaps on land** (playtest, 23 December): a piece of forest floor was missing behind the clearing. The ground stopped at 19 m from the shore wherever the wall of forest stood, also where the wall curves out to 25 m round the clearing. It now goes on until all of it is behind the wall. The check had only looked from where one fishes. It now also stands everywhere she can walk, 581 places and eight directions, and found a second fault: on the beach by the sea, facing away from the lake, all ground vanished, because slices were chosen by points up to 30 m from the lake and she can be 40 m out.
+- **Sparks at her feet**: ground that reaches behind the camera had no plain underlay, so its edges could show a dotted line of sky. It gets one now, clipped, for 0.025 of a blank a frame.
+- **The face** (same playtest: too long and large): the picture is cropped from the brows to the lips and covered the whole head. The packer now sets it into a piece of plain skin, 54 x 46 of 64 x 64, so that there is a forehead and a chin, and the head is 6% shorter.
 
 ## Graphics, gameplay and menus (22 December 2026)
 

@@ -99,7 +99,9 @@ export class Scene {
   }
   depthOf(x, z) { const v = this.cam.view, m = v.m; return v.t[2] + ((m[6] * x + m[8] * z) >> 12); }
 
+  // `r1`: how far from the shore. Out on the beach she stands beyond the 30 m that are enough everywhere else.
   slices(r1) {
+    if (r1 > 1 && W.shoreDist(this.cam.x / 128, this.cam.z / 128) > 12) r1 = 90;
     const out = [];
     for (let s = 0; s < W.SLICES; s++) {
       const a = s * 4, b = (a + 4) % 64, c = (a + 2) % 64;
