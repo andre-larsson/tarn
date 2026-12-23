@@ -15,7 +15,7 @@ Address: https://a403.space/tarn/
 | D-pad, stick | Arrows, WASD | Walk and turn | Aim, lean the rod, up lowers it |
 | ✕ | X, Space, K | Take out the rod | Hold to cast. Hold to reel fast, tap to reel slowly |
 | ○ | C, L | Use, sit down | Twitch, strike, net |
-| □ | Z, Shift, J | Run | |
+| □ | Z, Shift, J | Run | Cancel the cast |
 | △ | V, I | | Change view |
 | L1, R1 | Q, E | Change lure | |
 | Start | Enter, Esc | Pause | Pause |

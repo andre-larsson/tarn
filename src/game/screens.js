@@ -286,7 +286,7 @@ export class Controls {
   constructor(game) { this.game = game; }
   step(inp) { if (inp.any) { this.game.snd.fx('move'); this.game.closeOverlay(); } }
   draw() {
-    const ui = this.game.ui, keys = ui.keys, rows = [[['up', 'down', 'left', 'right'], 'Walk and turn, aim, lean', 'Arrows'], ['x', 'Cast, reel, choose', 'X, Space'], ['o', 'Strike, twitch, net, use, back', 'C'], ['s', 'Run', 'Z, Shift'], ['t', 'View from land or water', 'V'], ['L1', 'Last lure', 'Q'], ['R1', 'Next lure', 'E'], ['start', 'Pause', 'Enter']];
+    const ui = this.game.ui, keys = ui.keys, rows = [[['up', 'down', 'left', 'right'], 'Walk and turn, aim, lean', 'Arrows'], ['x', 'Cast, reel, choose', 'X, Space'], ['o', 'Strike, twitch, net, use, back', 'C'], ['s', 'Run, cancel a cast', 'Z, Shift'], ['t', 'View from land or water', 'V'], ['L1', 'Last lure', 'Q'], ['R1', 'Next lure', 'E'], ['start', 'Pause', 'Enter']];
     ui.window(16, 24, 288, 178, { title: 'Controls' });
     ui.keys = false;
     rows.forEach(([b, what, key], i) => {

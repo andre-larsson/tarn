@@ -94,8 +94,8 @@ export class Play {
   teach() {
     const s = this.sim, m = s.mode;
     const chased = m === 'water' && s.fish.some((f) => f.st === 'follow');
-    const k = m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased && s.L.id !== 'worm' ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : s.flags.h_water ? 'tap' : 'water') : m === 'fight' ? LESSONS.find((q) => !s.flags['h_' + q]) || '' : '';
-    if (k !== this.hintKey) this.learned(this.hintKey);
+    const k = m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased && s.L.id !== 'worm' ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : s.flags.h_water ? 'tap' : 'water') : m === 'fight' ? LESSONS.find((q) => !s.flags['h_' + q]) || '' : m === 'bite' && !s.bite.open ? 'worm' : '';
+    if (k !== this.hintKey) { this.learned(this.hintKey); this.hintKey = ''; }       // what it was about is over
     if (k) this.hint(k);
     if ((m === 'fight' || k === 'tap') && this.hintT > LESSON) this.learned(k);
     if (k === 'water' && s.timer > 6) this.learned(k);
@@ -140,6 +140,7 @@ export class Play {
       case 'lost': S.fx(e.lure ? 'snap' : 'plop', { vol: 0.9 }); S.play('lost'); this.jingle = 150; this.say(e.why + '.', 110); G.rumble(e.lure ? 1 : 0.4, 120); break;
       case 'redback': this.say('The red spoon drifted ashore again. It always does.', 130); break;
       case 'view': if (s.mode === 'fight') this.fightUnder = !this.fightUnder; else this.under = !this.under; S.fx('move'); break;
+      case 'reset': S.fx('whoosh', { vol: 0.35, pitch: 1.3 }); S.fx('tick', { vol: 0.4, pitch: 0.8 }); this.toastT = 0; this.camp = null; break;
       case 'back': if (!this.bitten && !this.turned && !this.demo) this.nothing(); break;
       default:
     }
@@ -396,6 +397,7 @@ export class Play {
       case 'fight': this.fightHud(F); break;
       default:
     }
+    if (!this.demo && !(this.lureT > 0) && (s.mode === 'charge' || s.mode === 'cast' || s.mode === 'water' || (s.mode === 'bite' && !s.bite.open))) ui.prompts([['s', 'Cancel cast']], 299, 16, 2);
     if (btn.length && !this.demo) ui.prompts(btn, 160, this.game.meter ? 192 : 211);
     if ((s.mode === 'bite' && s.bite.open) || (F && this.jumping(F))) return;                   // nothing else to read now
     if (this.toastT > 0) ui.note(this.toast, 62, { color: this.toastT < 8 ? COL.dim : COL.text });

@@ -11,6 +11,7 @@ import * as W from './world.js';
 export const DT = 1 / 30;
 export const PAD = { SELECT: 1, START: 8, UP: 16, RIGHT: 32, DOWN: 64, LEFT: 128, L2: 256, R2: 512, L1: 1024, R1: 2048, TRI: 4096, CIR: 8192, X: 16384, SQ: 32768 };
 export const HOUR = 45;                         // seconds of play per hour on the lake
+export const BENCH = 40;                        // how much faster time goes by when she sits down
 export const REEL = 1.4;                        // metres of line per second with the button held
 export const TIRED = 0.45, SLACK = 14, TIGHT = 70, RED = 88;     // strength under which it can be netted; pull on the line, of 100
 const TIP = 1.2;                                // metres from the angler to the rod tip
@@ -64,7 +65,7 @@ export class Sim {
       pad, down, x: stickX || (pad & PAD.RIGHT ? 1 : 0) - (pad & PAD.LEFT ? 1 : 0), y: stickY || (pad & PAD.UP ? 1 : 0) - (pad & PAD.DOWN ? 1 : 0),
       has: (b) => (pad & b) !== 0, hit: (b) => (down & b) !== 0,
     };
-    this.hour += (DT / HOUR) * (this.mode === 'fight' || this.mode === 'bite' ? 0.4 : this.mode === 'sit' ? 26 : 1);
+    this.hour += (DT / HOUR) * (this.mode === 'fight' || this.mode === 'bite' ? 0.4 : this.mode === 'sit' ? BENCH : 1);
     if (this.hour >= 24) { this.hour -= 24; this.day++; this.emit('midnight'); }
     this.ambient();
     this['_' + this.mode](inp);
@@ -154,7 +155,7 @@ export class Sim {
     }
   }
 
-  _sit(inp) {                                   // time runs, 26 times as fast
+  _sit(inp) {
     this.timer += DT;
     if (this.timer > 0.5 && inp.down) { this.mode = 'walk'; this.emit('stand'); }
   }
@@ -197,7 +198,16 @@ export class Sim {
     if (this.timer > 0.2 && inp.has(PAD.X) && !this.held) { this.mode = 'charge'; this.timer = 0; this.power = 0; }
   }
 
+  // One button takes the cast back, from winding up until a fish bites, and she
+  // is ready for the next one. Nothing is lost, not even the worm.
+  cancelCast(inp) {
+    if (!inp.hit(PAD.SQ)) return false;
+    this.mode = 'ready'; this.timer = 0; this.held = true; this.fish = []; this.bite = null; this.emit('reset');
+    return true;
+  }
+
   _charge(inp) {
+    if (this.cancelCast(inp)) return;
     this.timer += DT;
     const p = (this.timer / 1.05) % 2;          // up, then back down: let go near the top
     this.power = p < 1 ? p : 2 - p;
@@ -213,7 +223,8 @@ export class Sim {
     }
   }
 
-  _cast() {
+  _cast(inp) {
+    if (this.cancelCast(inp)) return;
     this.timer += DT;
     const t = clamp((this.timer - 0.2) / this.castT, 0, 1);
     this.lx = this.castFrom[0] + (this.tx - this.castFrom[0]) * t; this.lz = this.castFrom[1] + (this.tz - this.castFrom[1]) * t;
@@ -296,6 +307,7 @@ export class Sim {
   }
 
   _water(inp) {
+    if (this.cancelCast(inp)) return;
     this.timer += DT;
     const L = this.L, worm = L.id === 'worm';
     const d = this.moveLure(inp);
@@ -360,6 +372,7 @@ export class Sim {
     f.x = this.lx; f.z = this.lz; f.y = this.ly; f.ph = (f.ph + 500) & 4095;
     if (inp.has(PAD.X)) b.reeled += DT;
     if (!b.open) {
+      if (this.cancelCast(inp)) return;
       if (inp.hit(PAD.CIR)) { this.miss('Too early', f); return; }
       if (b.t > b.next) {
         b.t = 0;

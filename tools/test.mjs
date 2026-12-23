@@ -16,7 +16,7 @@ import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
 import { FeastPage, feastPages, invitation, unpackFeast } from '../src/game/feast.js';
 import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title } from '../src/game/screens.js';
-import { Sim, REEL } from '../src/game/sim.js';
+import { Sim, REEL, BENCH, HOUR } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
 import { SPECIES, byId } from '../src/game/species.js';
@@ -132,6 +132,25 @@ await test('reeling: one button, held for fast and tapped for slow, and a tired 
   const wind = (S, id = 'perch') => { const s = out(); s.startFight(s.makeFish(byId[id], s.lx, s.lz, 3), 1); Object.assign(s.fight, { S, st: 'rest', t: 9, d: 14 }); const d = s.fight.d; for (let i = 0; i < 15; i++) { s.fight.S = S; s.step(PAD.X); } return (d - s.fight.d) * 2; };
   for (const id of ['perch', 'berta']) assert.ok(wind(0.2, id) > wind(1, id) * 2, `${id}: ${wind(1, id)} ${wind(0.2, id)}`); assert.ok(wind(0.2) > 4);
   const near = (d) => { const s = out(); s.startFight(s.makeFish(byId.perch, s.lx, s.lz, 3), 1); Object.assign(s.fight, { S: 0.2, st: 'rest', t: 9, d, last: true }); s.step(PAD.X); return s.fight.wind; }; assert.ok(near(4) > near(12) * 0.65 && near(4) < near(12) * 0.8, 'a bit slower at her feet');
+});
+await test('cancel: one button takes a cast back at any time before the bite, costs nothing, and does not throw again', () => {
+  for (const lure of [0, 4]) for (const when of ['charge', 'cast', 'water', 'bite']) {
+    if (when === 'bite' && lure !== 4) continue;                  // only a worm is tasted first
+    const s = new Sim(3); Bot.stand(s, 'roach'); s.lure = lure; const stock = JSON.stringify(s.stock); s.step(PAD.X); for (let i = 0; i < 12; i++) s.step(PAD.X); assert.equal(s.mode, 'charge');
+    if (when !== 'charge') { for (let i = 0; i < 10; i++) s.step(PAD.X); s.step(0); assert.equal(s.mode, 'cast'); } if (when === 'water' || when === 'bite') { for (let i = 0; i < 90 && s.mode === 'cast'; i++) s.step(0); assert.equal(s.mode, 'water'); }
+    const f = s.makeFish(byId.roach, s.lx, s.lz, 3); if (when === 'water') { f.st = 'follow'; s.fish = [f]; } if (when === 'bite') { s.fish = [f]; s.startBite(f); } assert.equal(s.mode, when); s.events.length = 0;
+    s.step(PAD.X | PAD.SQ); assert.equal(s.mode, 'ready', `${when}, lure ${lure}`); assert.deepEqual(s.events.map((e) => e.t), ['reset']); assert.ok(!s.fish.length && !s.bite); assert.equal(JSON.stringify(s.stock), stock);
+    for (let i = 0; i < 20; i++) s.step(PAD.X); assert.equal(s.mode, 'ready', 'still held is not a new cast'); s.step(0); for (let i = 0; i < 9; i++) s.step(PAD.X); assert.equal(s.mode, 'charge');
+  }
+  const s = new Sim(3), f = s.makeFish(byId.perch, 0, 0, 3); s.lure = 0; s.fish = [f]; s.startBite(f); s.step(PAD.SQ); assert.equal(s.mode, 'bite', 'not after the bite');
+});
+await test('hints: one that is about reeling goes away when the cast is cancelled', () => {
+  const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); while (G.snd.loadNext()); Bot.stand(sim, 'perch'); sim.flags.h_ready = sim.flags.h_water = 1; const play = new Play(G, sim), ui = G.ui, N = ui.note; let note = ''; ui.note = function (t, ...o) { note = t; return N.call(this, t, ...o); }; G.go(play, true); for (let i = 0; i < 12; i++) G.frame(0);
+  Object.assign(sim, { mode: 'water', timer: 1, lx: sim.x + 14, lz: sim.z, ly: 1, fish: [], spawnIn: 1e9, twitchT: 9, stillT: 0, sinceMove: 9 }); for (let i = 0; i < 40; i++) G.frame(PAD.X); assert.equal(note, HINTS.tap);
+  G.frame(PAD.SQ); note = ''; for (let i = 0; i < 40; i++) G.frame(0); assert.equal(sim.mode, 'ready'); assert.equal(note, '');
+});
+await test('bench: an hour goes by in about a second, and any button gets her up', () => {
+  const s = new Sim(1); s.mode = 'sit'; s.timer = 0; s.hour = 10; for (let i = 0; i < 30; i++) s.step(0); assert.ok(Math.abs(s.hour - 10 - BENCH / HOUR) < 0.01 && s.hour > 10.8, `${s.hour}`); s.step(PAD.X); assert.equal(s.mode, 'walk');
 });
 await test('a first fight: three lessons, each long enough to read, and nothing on top of "Lower the rod"', () => {
   const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); while (G.snd.loadNext()); Bot.stand(sim, 'trout'); const play = new Play(G, sim), ui = G.ui, time = {}; G.go(play, true); for (let i = 0; i < 12; i++) G.frame(0);
