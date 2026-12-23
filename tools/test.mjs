@@ -11,12 +11,12 @@ import { MDEC } from '../src/hw/mdec.js';
 import { TRICKS } from '../src/lib/gfx.js';
 import { Game, PAD } from '../src/game/game.js';
 import { MemoryCard } from '../src/game/memcard.js';
-import { Play, HINTS, gearFor } from '../src/game/play.js';
+import { Play, HINTS } from '../src/game/play.js';
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
 import { FeastPage, feastPages, invitation, unpackFeast } from '../src/game/feast.js';
 import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title } from '../src/game/screens.js';
-import { Sim, GEARS } from '../src/game/sim.js';
+import { Sim, REEL } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
 import { SPECIES, byId } from '../src/game/species.js';
@@ -116,17 +116,21 @@ await test('the feast: a picture for every page, and the words fit the eel', () 
   assert.equal(seen.size, 4, 'four different endings');
 });
 await test('biting: green fills quickly, nearly right fills slowly, a short mistake is forgiven, and there is time to strike', () => {
-  const at = (id, lure, v, deep, secs = 1, i = 0.5) => { const s = new Sim(2); Bot.stand(s, id); s.catches = 1; s.lure = ['spinner', 'spoon', 'plug', 'jig', 'worm', 'red'].indexOf(lure); s.mode = 'water'; s.timer = 1; s.spawnIn = 1e9; const a = s.yaw * Math.PI / 2048; s.lx = s.x + Math.sin(a) * 14; s.lz = s.z + Math.cos(a) * 14; const f = s.makeFish(byId[id], s.lx + 1, s.lz, 3); s.fish = [f]; f.st = 'follow'; f.i = i; s.moveLure = () => { s.lv = v; s.stillT = 0; s.sinceMove = 9; s.ly = deep * depthAt(s.lx, s.lz); return 14; }; for (let t = 0; t < 30 * secs && f.st === 'follow'; t++) s._water({ pad: 0, down: 0, x: 0, y: 0, has: () => false, hit: () => false }); return f; };
+  const at = (id, lure, v, deep, secs = 1, i = 0.5) => { const s = new Sim(2); Bot.stand(s, id); s.catches = 1; s.lure = ['spinner', 'spoon', 'plug', 'jig', 'worm', 'red'].indexOf(lure); s.mode = 'water'; s.timer = 1; s.spawnIn = 1e9; const a = s.yaw * Math.PI / 2048; s.lx = s.x + Math.sin(a) * 14; s.lz = s.z + Math.cos(a) * 14; const f = s.makeFish(byId[id], s.lx + 1, s.lz, 3); s.fish = [f]; f.st = 'follow'; f.i = i; s.moveLure = () => { s.lv = s.pace = v; s.stillT = 0; s.sinceMove = 9; s.ly = deep * depthAt(s.lx, s.lz); return 14; }; for (let t = 0; t < 30 * secs && f.st === 'follow'; t++) s._water({ pad: 0, down: 0, x: 0, y: 0, has: () => false, hit: () => false }); return f; };
   const best = at('perch', 'spinner', 0.9, 0.6), deep = at('pike', 'plug', 1, 0.99, 1), slow = at('trout', 'spinner', 0.9, 0.3), bad = at('perch', 'spinner', 1.75, 0.6, 3), oops = at('perch', 'spinner', 1.75, 0.6, 0.8);
   assert.ok(best.good && !best.tip && best.i > 0.8, `${best.i}`); assert.ok(slow.good && slow.tip === 'Better faster' && slow.i > 0.6 && slow.i < best.i, `${slow.i} ${slow.tip}`); assert.ok(deep.good); assert.ok(!bad.good && bad.why === 'Too fast' && bad.i < 0.5); assert.equal(oops.i, 0.5, 'a short mistake');
   for (const b of [PAD.CIR, PAD.X]) { const s = new Sim(2); Bot.stand(s, 'perch'); s.catches = 3; s.mode = 'water'; s.lx = s.x + 12; s.lz = s.z; s.ly = 1; const f = s.makeFish(byId.perch, s.lx, s.lz, 3); s.fish = [f]; s.startBite(f); assert.ok(s.bite.window >= 1.7); s.prev = PAD.X; for (let i = 0; i < 42; i++) s.step(PAD.X); assert.equal(s.mode, 'bite', 'still time after 1.4 s, and holding the reel is not a strike'); s.step(0); s.step(b); assert.equal(s.mode, 'fight'); }
 });
-await test('reeling: every speed has a button of its own, alone or with X, and the one that is named suits the fish', () => {
-  const out = () => { const s = new Sim(3); Bot.stand(s, 'perch'); s.catches = 3; Object.assign(s, { mode: 'water', timer: 1, lx: s.x + 20, lz: s.z, ly: 1, fish: [], spawnIn: 1e9, twitchT: 9, stillT: 0, sinceMove: 9 }); return s; };
-  for (const [pad, v] of [[PAD.X, GEARS.x], [PAD.R1, GEARS.R1], [PAD.X | PAD.R1, GEARS.R1], [PAD.L1, GEARS.L1], [PAD.X | PAD.L1, GEARS.L1], [0, 0]]) { const s = out(); for (let i = 0; i < 60; i++) s.step(pad); assert.ok(Math.abs(s.lv - v) < 0.01, `${pad}: ${s.lv}`); }
-  for (const f of SPECIES) if (f.lures.worm !== 1) { const v = GEARS[gearFor(f.band)]; assert.ok(v >= f.band[0] && v <= f.band[1], `${f.id}: ${gearFor(f.band)}`); }
-  for (const b of [PAD.R1, PAD.L1]) { const s = out(), f = s.makeFish(byId.perch, s.lx, s.lz, 3); s.fish = [f]; s.startBite(f); s.step(0); s.step(b); assert.equal(s.mode, 'fight', 'these reel too, so they also strike'); }
-  const s = out(); s.startFight(s.makeFish(byId.perch, s.lx, s.lz, 3), 1); s.step(PAD.R1); assert.equal(s.fight.reel, 1.6);
+await test('reeling: one button, held for fast and tapped for slow, and a tired fish comes in faster', () => {
+  const out = () => { const s = new Sim(3); Bot.stand(s, 'perch'); s.catches = 3; Object.assign(s, { mode: 'water', timer: 1, lx: s.x + 24, lz: s.z, ly: 1, fish: [], spawnIn: 1e9, twitchT: 9, stillT: 0, sinceMove: 9 }); return s; };
+  const run = (pad, secs = 4) => { const s = out(); let lo = 9, hi = 0; for (let i = 0; i < 30 * secs; i++) { s.step(pad(i / 30)); if (i > 75) { lo = Math.min(lo, s.pace); hi = Math.max(hi, s.pace); } } return [lo, hi]; };
+  assert.ok(run(() => PAD.X)[0] > REEL * 0.98); for (const b of [0, PAD.L1, PAD.R1]) assert.equal(run(() => b)[1], 0, 'nothing else reels');
+  for (const hz of [2, 3, 4, 5]) { const [lo, hi] = run((t) => ((t * hz) % 1 < 0.4 ? PAD.X : 0)); assert.ok(lo > 0.4 && hi < 0.8 && hi - lo < 0.25, `${hz} taps a second: ${lo} to ${hi}`); }
+  { const s = out(); s.lx = s.x + 6; for (let i = 0; i < 200; i++) s.step(PAD.X); assert.equal(s.mode, 'ready', 'reeling all the way in does not start a new cast'); s.step(0); for (let i = 0; i < 9; i++) s.step(PAD.X); assert.equal(s.mode, 'charge'); }
+  // Holding is right for every fish that follows a lure but one, and tapping is right for that one.
+  for (const f of SPECIES) if (f.lures.worm !== 1) assert.equal(REEL <= f.band[1] + 0.25 && REEL >= f.band[0] - 0.25, f.id !== 'zander', f.id); assert.ok(byId.zander.band[1] >= 0.7);
+  const wind = (S, id = 'perch') => { const s = out(); s.startFight(s.makeFish(byId[id], s.lx, s.lz, 3), 1); Object.assign(s.fight, { S, st: 'rest', t: 9, d: 14 }); const d = s.fight.d; for (let i = 0; i < 15; i++) { s.fight.S = S; s.step(PAD.X); } return (d - s.fight.d) * 2; };
+  for (const id of ['perch', 'berta']) assert.ok(wind(0.2, id) > wind(1, id) * 2, `${id}: ${wind(1, id)} ${wind(0.2, id)}`); assert.ok(wind(0.2) > 4);
 });
 await test('a first fight: three lessons, each long enough to read, and nothing on top of "Lower the rod"', () => {
   const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); while (G.snd.loadNext()); Bot.stand(sim, 'trout'); const play = new Play(G, sim), ui = G.ui, time = {}; G.go(play, true); for (let i = 0; i < 12; i++) G.frame(0);

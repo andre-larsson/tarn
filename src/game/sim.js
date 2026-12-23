@@ -11,7 +11,7 @@ import * as W from './world.js';
 export const DT = 1 / 30;
 export const PAD = { SELECT: 1, START: 8, UP: 16, RIGHT: 32, DOWN: 64, LEFT: 128, L2: 256, R2: 512, L1: 1024, R1: 2048, TRI: 4096, CIR: 8192, X: 16384, SQ: 32768 };
 export const HOUR = 45;                         // seconds of play per hour on the lake
-export const GEARS = { L1: 0.42, x: 0.9, R1: 1.75 };      // metres of line per second
+export const REEL = 1.4;                        // metres of line per second with the button held
 export const TIRED = 0.45, SLACK = 14, TIGHT = 70, RED = 88;     // strength under which it can be netted; pull on the line, of 100
 const TIP = 1.2;                                // metres from the angler to the rod tip
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -38,7 +38,7 @@ export class Sim {
     if (this.eel && this.eel.box === undefined) Object.assign(this.eel, { box: this.eel.n, free: 0 });      // saved before she could let it go
     this.prev = 0; this.events = [];
     this.power = 0; this.aim = 0;
-    this.lx = 0; this.lz = 0; this.ly = 0; this.lv = 0; this.gear = 0;
+    this.lx = 0; this.lz = 0; this.ly = 0; this.lv = 0; this.pace = 0;
     this.fish = []; this.rings = [];
     this.fight = null; this.bite = null; this.caught = null;
     this.timer = 0; this.spawnIn = 0;
@@ -130,7 +130,7 @@ export class Sim {
     if (inp.hit(PAD.X)) {
       if (!this.waterAhead()) { this.emit('nowater'); return; }
       if (this.stock[this.L.id] <= 0) { this.emit('nolure'); return; }
-      this.mode = 'ready'; this.aim = 0; this.speed = 0; this.timer = 0; this.emit('ready');
+      this.mode = 'ready'; this.held = false; this.aim = 0; this.speed = 0; this.timer = 0; this.emit('ready');
     }
   }
 
@@ -193,7 +193,8 @@ export class Sim {
     if (inp.hit(PAD.CIR) || inp.y < -0.5) { this.mode = 'walk'; this.emit('cancel'); return; }
     if (inp.hit(PAD.R1)) this.nextLure(1);
     if (inp.hit(PAD.L1)) this.nextLure(-1);
-    if (this.timer > 0.2 && inp.has(PAD.X)) { this.mode = 'charge'; this.timer = 0; this.power = 0; }
+    if (!inp.has(PAD.X)) this.held = false;                       // still reeling in is not a new cast
+    if (this.timer > 0.2 && inp.has(PAD.X) && !this.held) { this.mode = 'charge'; this.timer = 0; this.power = 0; }
   }
 
   _charge(inp) {
@@ -219,20 +220,19 @@ export class Sim {
     this.ly = -(W.floorAt(this.x, this.z) + 2 + Math.sin(t * Math.PI) * 4.2) * (1 - t * t);       // up is negative
     if (t >= 1) {
       if (W.shoreDist(this.lx, this.lz) > -0.4 || W.onJetty(this.lx, this.lz)) { this.mode = 'walk'; this.emit('land', { x: this.lx, z: this.lz }); return; }
-      this.mode = 'water'; this.timer = 0; this.ly = 0.05; this.lv = 0; this.fish = []; this.spawnIn = this.rng.range(0.4, 1.6); this.twitchT = 9; this.stillT = 0; this.sinceMove = 9;
+      this.mode = 'water'; this.timer = 0; this.ly = 0.05; this.lv = this.pace = 0; this.fish = []; this.spawnIn = this.rng.range(0.4, 1.6); this.twitchT = 9; this.stillT = 0; this.sinceMove = 9;
       this.emit('splash', { x: this.lx, z: this.lz, big: 0.6 });
     }
   }
 
   // --- Working the lure ----------------------------------------------------------------
-  // Three gears, each on a button of its own. R1 and L1 work with or without X.
-  reelSpeed(inp) { return inp.has(PAD.R1) ? GEARS.R1 : inp.has(PAD.L1) ? GEARS.L1 : inp.has(PAD.X) ? GEARS.x : 0; }
-
   moveLure(inp) {
     const L = this.L, dep = W.depthAt(this.lx, this.lz), worm = L.id === 'worm';
-    const want = this.reelSpeed(inp) * (worm ? 1.5 : 1);
-    this.lv += (want - this.lv) * 0.16;
-    this.reeling = want > 0; this.gear = want / (worm ? 1.5 : 1);
+    // One button: held it reels fast, tapped it reels slowly. The reel has some
+    // weight, and the pace a fish judges is the average over about half a second.
+    this.reeling = inp.has(PAD.X);
+    this.lv += ((this.reeling ? REEL * (worm ? 1.5 : 1) : 0) - this.lv) * 0.13;
+    this.pace += (this.lv - this.pace) * 0.08;
     const d = dist(this.lx, this.lz, this.x, this.z);
     const ux = (this.x - this.lx) / d, uz = (this.z - this.lz) / d;
     if (this.lv > 0.02) {
@@ -251,7 +251,7 @@ export class Sim {
     const bottom = Math.max(0.15, dep - 0.12);
     if (worm) { const h = Math.min(bottom, 2.3); this.ly += (h - this.ly) * 0.05; if (this.reeling) this.ly += (0.3 - this.ly) * 0.1; }
     else if (this.lv > 0.25) {
-      const to = L.id === 'jig' ? Math.max(0.4, bottom - 0.25) : Math.min(bottom, L.run / Math.max(0.6, this.lv / 0.9));
+      const to = L.id === 'jig' ? Math.max(0.4, bottom - 0.25) : Math.min(bottom, L.run / Math.max(0.6, this.pace / 1.2));
       this.ly += clamp(to - this.ly, -0.6, 0.8) * DT;
     } else this.ly += L.sink * DT;
     this.ly = clamp(this.ly, 0.05, bottom);
@@ -264,7 +264,7 @@ export class Sim {
 
   spawn() {
     const w = this.placeWeights(this.lx, this.lz, this.L.id), sum = w.reduce((a, b) => a + b, 0);
-    this.spawnIn = this.rng.range(1.4, 3.4) / clamp(sum * 1.5, 0.3, 1.3);
+    this.spawnIn = this.rng.range(0.9, 2.2) / clamp(sum * 1.5, 0.3, 1.3);
     if (sum < 0.03 || this.fish.length >= 3) return;
     let k = this.rng.f() * sum, s = 0;
     while (s < w.length - 1 && k > w[s]) k -= w[s++];
@@ -308,11 +308,11 @@ export class Sim {
       if (f.st === 'cruise') {
         const a = (f.t * 700 + f.id * 1500) | 0;
         this.swim(f, this.lx + (rsin(a) * 3.4) / 4096, f.y, this.lz + (rcos(a) * 3.4) / 4096, 0.7, 40);
-        if (to < 5 && f.t > 0.6 && this.rng.f() < 0.045) { f.st = 'follow'; f.t = 0; f.good = true; f.why = ''; this.emit('notice', { f }); }
+        if (to < 5 && f.t > 0.6 && this.rng.f() < 0.07) { f.st = 'follow'; f.t = 0; f.good = true; f.why = ''; this.emit('notice', { f }); }
         if (f.t > 14) f.st = 'leave';
       } else if (f.st === 'follow') {
         // Interest rises while the lure does what this fish likes, and falls otherwise.
-        const pref = sp.lures[L.id], [a, b] = worm ? [0, 0.2] : sp.band, v = this.lv, frac = this.ly / dep;
+        const pref = sp.lures[L.id], [a, b] = worm ? [0, 0.2] : sp.band, v = this.pace, frac = this.ly / dep;
         const near = v < a - 0.25 ? 'faster' : v > b + 0.25 ? 'slower' : '', inBand = v <= b + 0.5 && (v >= a - 0.25 || v >= Math.max(0.15, a - 0.5)), high = frac < sp.zone[0] - 0.15, low = frac > sp.zone[1] + 0.12, still = !worm && this.stillT > 2.4;
         // Right pace: it comes closer, faster still with its own lure at its own depth.
         let k = inBand ? 0.3 * (0.6 + pref * 0.4) * (high || low ? 0.55 : 1) * (near ? 0.6 : 1) : -0.16;
@@ -338,7 +338,7 @@ export class Sim {
       }
     }
     this.fish = this.fish.filter((f) => !(f.st === 'leave' && f.t > 3.5));
-    if (d < TIP + 1.5) { this.mode = 'ready'; this.timer = 0; this.fish = []; this.emit('back'); return; }
+    if (d < TIP + 1.5) { this.mode = 'ready'; this.timer = 0; this.held = true; this.fish = []; this.emit('back'); return; }
     if (inp.hit(PAD.TRI)) this.emit('view');
   }
 
@@ -358,7 +358,7 @@ export class Sim {
     b.t += DT;
     b.dip = Math.max(0, b.dip - DT * 3);
     f.x = this.lx; f.z = this.lz; f.y = this.ly; f.ph = (f.ph + 500) & 4095;
-    if (this.reelSpeed(inp)) b.reeled += DT;
+    if (inp.has(PAD.X)) b.reeled += DT;
     if (!b.open) {
       if (inp.hit(PAD.CIR)) { this.miss('Too early', f); return; }
       if (b.t > b.next) {
@@ -370,7 +370,7 @@ export class Sim {
     }
     b.dip = 1;
     // The strike button, a pull back, or a new press on the reel: all of them lift the rod.
-    if (inp.hit(PAD.CIR | PAD.X | PAD.L1 | PAD.R1) || (inp.y < -0.5 && !this.wasDown)) { this.startFight(f, clamp(1.15 - (b.t / b.window) * 0.55, 0.55, 1)); return; }
+    if (inp.hit(PAD.CIR | PAD.X) || (inp.y < -0.5 && !this.wasDown)) { this.startFight(f, clamp(1.15 - (b.t / b.window) * 0.55, 0.55, 1)); return; }
     this.wasDown = inp.y < -0.5;
     if (b.t > b.window) {
       // Reeling through a bite sometimes hooks the fish by itself, badly.
@@ -403,7 +403,7 @@ export class Sim {
   _fight(inp) {
     const F = this.fight, f = F.f, sp = f.sp, r = this.rng;
     F.time += DT; F.t -= DT;
-    const reel = inp.has(PAD.R1) ? 1.6 : inp.has(PAD.X) ? 1 : 0;
+    const reel = inp.has(PAD.X) ? 1 : 0;
     const side = Math.abs(inp.x) > 0.3 ? Math.sign(inp.x) : 0, bow = inp.y > 0.4, pull = inp.y < -0.4;
     F.reel = reel; F.side = side; F.bow = bow; F.pull = pull;
     const run = F.st === 'run', jump = F.st === 'jump', rise = F.st === 'rise';
@@ -427,10 +427,11 @@ export class Sim {
     F.maxT = Math.max(F.maxT, F.T);
 
     // Line in, line out.
-    const heavy = f.kg / (f.kg + 7);
+    const heavy = f.kg / (f.kg + 7), spent = clamp((0.65 - F.S) / 0.45, 0, 1);      // a tired fish comes in fast
+    F.wind = reel * (2.1 + 2.9 * spent) * (1 - heavy * 0.45);
     let dv = 0;
-    if (run) dv = sp.speed * (0.45 + 0.55 * F.S) * (reel ? 0.4 : 1) * (F.counter ? 0.55 : 1) - reel * 0.5;
-    else if (!jump) dv = -reel * 1.75 * (1 - heavy * 0.45) - (pull ? 0.35 : 0) + 0.05;
+    if (run) dv = sp.speed * (0.45 + 0.55 * F.S) * (reel ? 0.4 : 1) * (F.counter ? 0.55 : 1) - reel * 0.5 - F.wind * 0.4 * spent;
+    else if (!jump) dv = -F.wind - (pull ? 0.35 : 0) + 0.05;
     F.d += dv * DT;
     F.a = (F.a + Math.round(F.dir * (run ? 13 : 3) * (F.counter ? 0.45 : 1) * (12 / Math.max(8, F.d)))) & 4095;
 

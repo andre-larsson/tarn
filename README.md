@@ -13,11 +13,11 @@ Address: https://a403.space/tarn/
 | Pad | Keys | On foot | Fishing |
 |---|---|---|---|
 | D-pad, stick | Arrows, WASD | Walk and turn | Aim, lean the rod, up lowers it |
-| ✕ | X, Space, K | Take out the rod | Hold to cast, hold to reel |
+| ✕ | X, Space, K | Take out the rod | Hold to cast. Hold to reel fast, tap to reel slowly |
 | ○ | C, L | Use, sit down | Twitch, strike, net |
 | □ | Z, Shift, J | Run | |
 | △ | V, I | | Change view |
-| L1, R1 | Q, E | Change lure | Hold to reel slowly, fast |
+| L1, R1 | Q, E | Change lure | |
 | Start | Enter, Esc | Pause | Pause |
 
 L1+L2+R1+R2+Start+Select resets the console (Q, 1, E, 3, Enter, Backspace). Phones get an on-screen pad.

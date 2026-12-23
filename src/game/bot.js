@@ -35,11 +35,11 @@ export class Bot {
       case 'charge': { const go = sim.power > this.goal; if (go) this.goal = 0; return go ? 0 : PAD.X; }
       case 'water': {
         const L = sim.L.id;
-        if (L === 'worm') return sim.timer > 34 ? PAD.X | PAD.R1 : 0;
+        if (L === 'worm') return sim.timer > 34 ? PAD.X : 0;
         if (this.style !== 'reader') return PAD.X;                   // just winds it in
         const target = SPECIES.find((s) => s.id === this.target) || SPECIES.find((s) => PLAN[s.id].lure === L && s.hour(sim.hour) > 0.3) || SPECIES[0];
         const v = (target.band[0] + target.band[1]) / 2, k = this.t % 96;
-        let p = PAD.X | (v > 1.4 ? PAD.R1 : v < 0.45 ? PAD.L1 : 0);
+        let p = sim.pace < v ? PAD.X : 0;                         // taps to keep the pace
         if (target.pause > 0.6 && k > 62) p = 0;                 // reel, stop, reel
         if (target.twitch > 0.5 && k === 40) p |= PAD.CIR;
         this.react = 0;

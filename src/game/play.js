@@ -7,7 +7,7 @@ import { OT, rgb } from '../lib/gfx.js';
 import { envAt, envUnder } from './env.js';
 import { DAWN } from './night.js';
 import { Angler, drawFish, drawLure } from './actor.js';
-import { PAD, GEARS, TIRED, SLACK, TIGHT, RED } from './sim.js';
+import { PAD, REEL, TIRED, SLACK, TIGHT, RED } from './sim.js';
 import { byId, lengthOf, nextPage } from './species.js';
 import { COL } from './ui.js';
 import * as W from './world.js';
@@ -28,7 +28,7 @@ export const HINTS = {
   walk: 'Walk with {up} {left} {right}. Go out on the jetty and face the water.', face: 'Good spot. Press {x} to get the rod ready.',
   ready: 'Hold {x}. Let go near the white line.', water: 'Hold {x} to reel in. Watch for a fish behind the lure.',
   worm: 'Wait. Small dips are only nibbles. When the float goes under, strike with {o}.',
-  pace: 'Pace is how fast you reel. Hold {R1} to reel fast, {L1} to reel slowly.',
+  tap: 'Hold {x} to reel fast. Tap it to reel slowly. Let go to stop.',
   follow: 'It is following. Fill the bar to make it bite.',
   line: 'Line: how hard it is pulled. Hold {x} to reel, and let go before the red, or it snaps.',
   lean: 'When the fish runs, lean the way the arrow points. That tires it faster.',
@@ -37,8 +37,6 @@ export const HINTS = {
 
 // A fight teaches one thing at a time, each long enough to read, whatever the fish does.
 const LESSONS = ['line', 'lean', 'tire'], LESSON = 170;
-// The button that reels at the pace a fish likes best.
-export const gearFor = ([a, b]) => Object.keys(GEARS).reduce((p, q) => (Math.abs(GEARS[q] - (a + b) / 2) < Math.abs(GEARS[p] - (a + b) / 2) ? q : p));
 
 export class Play {
   constructor(game, sim, o = {}) {
@@ -88,11 +86,11 @@ export class Play {
   teach() {
     const s = this.sim, m = s.mode;
     const chased = m === 'water' && s.fish.some((f) => f.st === 'follow');
-    const k = m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : s.flags.h_water ? 'pace' : 'water') : m === 'fight' ? LESSONS.find((q) => !s.flags['h_' + q]) || '' : '';
+    const k = m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : s.flags.h_water ? 'tap' : 'water') : m === 'fight' ? LESSONS.find((q) => !s.flags['h_' + q]) || '' : '';
     if (k !== this.hintKey) this.learned(this.hintKey);
     if (k) this.hint(k);
-    if (m === 'fight' && this.hintT > LESSON) this.learned(k);
-    if ((k === 'water' && s.timer > 6) || (k === 'pace' && s.gear && s.gear !== GEARS.x)) this.learned(k);
+    if ((m === 'fight' || k === 'tap') && this.hintT > LESSON) this.learned(k);
+    if (k === 'water' && s.timer > 6) this.learned(k);
     if (k === 'worm' && s.timer > 12) this.learned('worm');
     if (m === 'walk' && s.catches > 0) for (const q of ['walk', 'face']) s.flags['h_' + q] = 1;
   }
@@ -176,7 +174,7 @@ export class Play {
       default:
     }
     const reeling = (s.mode === 'water' && s.reeling) || (F && F.reel);
-    m.reel = reeling ? (m.reel + 520 + (F ? F.reel : s.lv) * 260) & 4095 : 0;
+    m.reel = reeling ? (m.reel + 520 + (F ? F.wind * 0.6 : s.lv) * 260) & 4095 : 0;
     m.step(lean, side);
   }
 
@@ -187,7 +185,7 @@ export class Play {
     if (F && F.st === 'run' && F.T > 30) S.bed('drag', 0.18 + F.T * 0.002, 0.7 + F.T * 0.008);
     if (!this.isUnder) S.nature(h, w.rain);
     if (s.mode === 'bite' && s.bite.open && ++this.biteT % 9 === 0) { S.fx('bell', { vol: 0.2, pitch: this.biteT % 18 ? 2.5 : 2 }); this.game.rumble(0.6, 90); }
-    const speed = s.mode === 'water' && s.reeling ? s.lv : F && F.reel ? 1.1 * F.reel : 0;
+    const speed = s.mode === 'water' && s.reeling ? s.lv : F && F.reel ? 0.4 + F.wind * 0.4 : 0;
     if (speed) { this.reelTick += speed; if (this.reelTick > 2.2) { this.reelTick = 0; S.fx('tick', { vol: 0.13, pitch: 0.95 + this.rng.f() * 0.1, rev: false }); } }
     if (s.mode === 'walk' && Math.abs(s.speed) > 0.4) { this.foot += Math.abs(s.speed); if (this.foot > 21) { this.foot = 0; S.fx(W.onJetty(s.x, s.z) ? 'wood' : 'grass', { vol: 0.34, pitch: 0.85 + this.rng.f() * 0.3 }); } }
     // Music: a cue for the fight, a jingle, and otherwise very little.
@@ -382,7 +380,7 @@ export class Play {
         const d = Math.hypot(s.x - s.lx, s.z - s.lz), worm = L.id === 'worm', t = worm ? '' : `${s.ly.toFixed(1)} m deep`, u = `${d.toFixed(0)} m out`;
         ui.plate(14, worm ? 190 : 177, Math.max(ui.width(t), ui.width(u)) + 10, worm ? 15 : 28);
         if (t) ui.text(t, 18, 178, { color: grey1 }); ui.text(u, 18, 191, { color: grey1 });
-        if (worm) btn.push(['x', 'Reel in']); else btn.push(['x', 'Reel'], ['L1', 'Slow'], ['R1', 'Fast'], ['o', 'Twitch'], ['t', 'View']);
+        if (worm) btn.push(['x', 'Reel in']); else btn.push(['x', 'Hold or tap to reel'], ['o', 'Twitch'], ['t', 'View']);
         this.pace(s); this.interest(s); break;
       }
       case 'bite': if (s.bite.open) this.strike(s); break;
@@ -416,11 +414,11 @@ export class Play {
 
   pace(s) {                                       // how fast the lure is moving, as five pips
     if (s.L.id === 'worm') return;
-    const n = Math.round(clamp(s.lv / 1.75, 0, 1) * 5), { g, ui } = this;
+    const n = Math.round(clamp(s.pace / REEL, 0, 1) * 5), { g, ui } = this;
     ui.plate(256, 177, 50, 28); ui.text('Pace', 302, 178, { align: 2, color: rgb(118, 122, 126) });
     for (let i = 0; i < 5; i++) g.tile(262 + i * 8, 199 - i, 6, 3 + i, i < n ? rgb(210, 170, 80) : rgb(70, 78, 88), { z: 5 });
     // With a fish behind the lure, a green line marks the pace it wants.
-    const f = s.fish.find((q) => q.st === 'follow'); if (f) { const [a, b] = f.sp.band.map((v) => clamp(v / 1.75, 0, 1) * 40), l = 261 + Math.round(a); ui.g.tile(l, 203, Math.max(6, Math.round(b - a)), 2, rgb(120, 220, 90), { z: 4 }); }
+    const f = s.fish.find((q) => q.st === 'follow'); if (f) { const [a, b] = f.sp.band.map((v) => clamp(v / REEL, 0, 1) * 40), l = 261 + Math.round(a); ui.g.tile(l, 203, Math.max(6, Math.round(b - a)), 2, rgb(120, 220, 90), { z: 4 }); }
   }
 
   // How much the fish behind the lure likes it, and if it does not, why.
@@ -430,8 +428,8 @@ export class Play {
     if (f !== this.whyF) { this.whyF = f; this.whyT = 0; }           // a new fish has not judged the lure yet
     this.whyT = f.good ? 0 : this.whyT + 1;
     const { g, ui } = this, x = 110, y = 189, good = this.whyT < 8 || !f.why, tip = good && f.tip, say = tip || (good ? 'It likes that' : f.why);
-    // About the pace, name the button that reels as this fish likes it.
-    const t = s.L.id !== 'worm' && /fast|slow|still/i.test(say) ? `${say}, use {${gearFor(f.sp.band)}}` : say, w = Math.max(116, ui.richWidth(t) + 12);
+    // About the pace, say what to do with the button.
+    const how = /Too fast|slower/.test(say) ? ', tap {x}' : /Too slow|still|faster/.test(say) ? ', hold {x}' : '', t = s.L.id === 'worm' ? say : say + how, w = Math.max(116, ui.richWidth(t) + 12);
     ui.plate(160 - (w >> 1), y - 16, w, 32);
     ui.rich(t, 160, y - 15, { align: 1, color: tip ? COL.gold : good ? COL.green : COL.hot });
     ui.gauge(x, y, 100, 7, clamp(f.i, 0, 1), tip ? rgb(120, 90, 40) : good ? rgb(50, 120, 80) : rgb(110, 60, 40), tip ? rgb(230, 180, 80) : good ? rgb(150, 210, 100) : rgb(200, 110, 60));
