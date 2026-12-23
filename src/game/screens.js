@@ -40,7 +40,7 @@ export class Boot {
     if (t > 34) {
       const s = 'A403', c = Math.min(1, (t - 34) / 24), W2 = [...s].reduce((a, ch) => a + ui.width(ch, true) + 4, -4); let x = 160 - (W2 >> 1);
       [...s].forEach((ch, i) => { const v = Math.max(0, Math.min(1, c * 2.4 - i * 0.14)); if (v > 0) ui.text(ch, x, 142 + Math.round((1 - v) * 10), { big: true, color: rgb(130 * v, 140 * v, 150 * v) }); x += ui.width(ch, true) + 4; });
-      if (t > 66) ui.text('a very small software house', 160, 170, { align: 1, color: rgb(70, 78, 88) });
+      if (t > 66) ui.text('a403.space, 1998', 160, 170, { align: 1, color: rgb(130, 140, 150) });
     }
   }
 }
