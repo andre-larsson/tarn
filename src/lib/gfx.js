@@ -468,7 +468,7 @@ export class Gfx {
     const hw = (w * s) >> 17, ph = (h * s) >> 16;
     if (hw < 1 && ph < 2) return false;
     const x0 = gte.x - hw, x1 = gte.x + hw, yb = gte.y, yt = o.flip ? gte.y + ph : gte.y - ph;
-    if (x1 < 0 || x0 > 319 || Math.max(yb, yt) < 0 || Math.min(yb, yt) > 239 || !this.room(11)) return false;
+    if (x1 < 0 || x0 > 319 || Math.max(yb, yt) < 0 || Math.min(yb, yt) > 239 || !this.room(20)) return false;
     const sway = o.sway ? (o.sway * s) >> 16 : 0;
     const sec = o.sec || OT.WORLD, shift = o.shift === undefined ? 4 : o.shift;
     const R = this.ram, q = this.pp;
@@ -479,6 +479,18 @@ export class Gfx {
     const u0 = tex.u + (o.mir ? tex.w - 1 : 0), u1 = tex.u + (o.mir ? 0 : tex.w - 1), v0 = tex.v + (o.v0 || 0), v1 = tex.v + tex.h - 1;
     const xy = (X, Y) => ((X & 0xffff) | Y << 16) >>> 0;
     const lim = (v) => (v < -1024 ? -1024 : v > 1023 ? 1023 : v);
+    if (tex.cut && !o.semi && !o.v0) {              // crown and trunk apart: see tools/pack-textures.py
+      const [row, a0, a1, b0, b1] = tex.cut, W = x1 - x0, H = yb - yt, cy = yt + Math.round(H * row / tex.h), cs = Math.round(sway * (1 - row / tex.h));
+      const X = (t) => (o.mir ? x1 - Math.round(W * t / tex.w) : x0 + Math.round(W * t / tex.w)), page = tex.tp << 16;
+      for (const [l, r, y0, y1, s0, s1, w0, w1] of [[a0, a1, yt, cy, sway, cs, 0, row], [b0, b1, cy, yb, cs, 0, row, tex.h]]) {
+        const ul = tex.u + l, ur = tex.u + r - 1, vt = (tex.v + w0) << 8, vb = (tex.v + w1 - 1) << 8;
+        R[p++] = (0x2c000000 | c) >>> 0;
+        R[p++] = xy(lim(X(l) + s0), lim(y0)); R[p++] = (cl | vt | ul) >>> 0; R[p++] = xy(lim(X(r) + s0), lim(y0)); R[p++] = (page | vt | ur) >>> 0;
+        R[p++] = xy(lim(X(l) + s1), lim(y1)); R[p++] = vb | ul; R[p++] = xy(lim(X(r) + s1), lim(y1)); R[p++] = vb | ur;
+      }
+      this.add(sec, (sz >> shift) + (o.bias || 0), p - q - 1);
+      return true;
+    }
     R[p++] = ((o.semi ? 0x2e000000 : 0x2c000000) | c) >>> 0;
     R[p++] = xy(lim(x0 + sway), lim(yt)); R[p++] = (cl | v0 << 8 | u0) >>> 0;
     R[p++] = xy(lim(x1 + sway), lim(yt)); R[p++] = ((tex.tp | (o.semi ? (o.semi - 1) << 5 : 0)) << 16 | v0 << 8 | u1) >>> 0;

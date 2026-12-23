@@ -60,7 +60,7 @@ add('logbook, saved', (G) => { const [m] = lake(G); G.frame(0); const l = new S.
 for (const at of [0, 2, 5]) add(`tackle ${at}`, (G) => { const [m] = lake(G, 'perch', { red: at === 5 }); G.frame(0); const t = new S.Tackle(G, m); t.at = at; G.overlay(t); }, { n: 20 });
 const room = (G, o = {}) => { const s = new Sim(5); s.hour = o.hour ?? 9; s.flags.seenCabin = 1; const c = new Cabin(G, s); set(G, c); return c; };
 for (const p of SPOTS) add(`cabin, ${p.id}`, (G) => { const c = room(G, { hour: p.id === 'bed' ? 22 : 9 }); c.x = p.x; c.z = p.z; }, { n: 12 });
-add('cabin, talk', (G) => { const c = room(G); c.say('"I made two. She took the first in 1971. Under the cliff, in the evening, deep and slow. Stop now and then. Good luck. You will need the good kind."'); c.msg.n = 1e4; });
+add('cabin, talk', (G) => { const c = room(G); c.say('"I made two. She took the first in 1971. At Gropahålet, in the evening, deep and slow. Stop now and then. Good luck. You will need the good kind."'); c.msg.n = 1e4; });
 add('bed', (G) => { const c = room(G); G.frame(0); G.openBed(c); }, { n: 12 });
 add('controls', (G) => { lake(G); G.frame(0); G.overlay(new S.Controls(G)); }, { n: 12 }); add('pause', (G) => { const [, p] = lake(G); G.frame(0); G.overlay(new S.Pause(G, p)); }, { n: 12 }); add('map', (G) => { const [m] = lake(G); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });
 for (let i = 0; i < 8; i++) add(`options ${i}`, (G) => { lake(G); G.frame(0); const o = new S.Options(G); o.menu.at = i; G.overlay(o); }, { n: 12, opts: i === 2 ? { region: 'pal' } : {} });

@@ -6,9 +6,9 @@ import { SPECIES, LURES } from './species.js';
 import * as W from './world.js';
 
 export const PLAN = {                           // where to stand (spoke), where to aim, what to use, when
-  perch: { at: 'jetty', lure: 'spinner', hour: 9 }, roach: { at: 'jetty', lure: 'worm', hour: 12 }, bream: { at: 47, lure: 'worm', hour: 20 },
-  tench: { at: 40, lure: 'worm', hour: 5 }, trout: { at: 55, lure: 'spinner', hour: 7 }, pike: { at: 23, lure: 'plug', hour: 13 },
-  zander: { at: 8, lure: 'jig', hour: 21 }, berta: { at: 7, lure: 'red', hour: 20 },
+  perch: { at: 'jetty', lure: 'spinner', hour: 10 }, roach: { at: 'jetty', lure: 'worm', hour: 12 }, bream: { at: 47, lure: 'worm', hour: 18 },
+  tench: { at: 40, lure: 'worm', hour: 6.2 }, trout: { at: 16, lure: 'spinner', hour: 7.5 }, pike: { at: 25, lure: 'plug', hour: 13 },
+  zander: { at: 11, lure: 'jig', hour: 20 }, berta: { at: 10, lure: 'red', hour: 18.6 },
 };
 
 export class Bot {
@@ -19,7 +19,7 @@ export class Bot {
     const p = PLAN[id];
     if (p.at === 'jetty') { sim.x = -26.8; sim.z = 0; sim.yaw = 1024; }
     else {
-      const a = (p.at + 0.5) * 64, r = W.RADIUS[p.at] + (W.cliff(p.at) > 0.3 ? 2 : 0.9);
+      const a = (p.at + 0.5) * 64, r = W.RADIUS[p.at] + 0.9;
       sim.x = (rcos(a) * r) / 4096; sim.z = (rsin(a) * r) / 4096;
       sim.yaw = Math.round((Math.atan2(-sim.x, -sim.z) * 2048) / Math.PI) & 4095;
     }

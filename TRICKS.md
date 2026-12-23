@@ -38,11 +38,15 @@ Those marked **W** have a switch in the Graphics workshop.
 ### Making a lake without a depth buffer
 
 - **Fixed painting order (W).** The ordering table is cut into sections: sky, lake bed, mirror image, water, land, lens effects, gauges. A section is always painted after the one before it, whatever the depths say.
-- **A mirror world (W).** Trees, reeds, the shore and the boat are drawn a second time, upside down. The water goes on top. It costs about 13% of the drawing time.
+- **A mirror world (W).** Trees, reeds, the shore and the boat are drawn a second time, upside down. The water goes on top. A tree is only mirrored if the line from the lens to its reflection meets water, not land.
 - **Bed on top of the mirror.** The lake bed is *added* over the reflected sky with a second palette. Its corner colours fade to black with distance, so the water is clear at your feet and a mirror further out, without a seam.
 - **Palette cycling (W).** The shimmer on the water is 16 colours taking turns.
 - **A sorting table per figure.** The main table has a slot per 12 cm, too coarse for hair on a head. Linda gets a table of her own with a slot per 8 mm, which is then hung into the main one as a single piece (`gfx.js` `openTable`). What she holds goes into it too.
-- **Walls with real openings.** The cabin's walls are cut into a grid, and the door and windows are cells of it. A door painted on top of a wall would be at the same depth, and flicker.
+- **Walls with real openings.** The walls of the house are cut into a grid, and the door and windows are cells of it. A door painted on top of a wall would be at the same depth, and flicker.
+- **A forest that is a wall.** Behind the first rows of trees stands a picture of dense forest on upright polygons, one per wedge of the shore. The ground behind it is never drawn, so the forest costs less than the open field it replaced. The same picture, shrunk and fogged, is the horizon.
+- **Trees in two pieces.** A tree picture is mostly air beside its trunk, and the chip has to step through every empty pixel. The packer finds the best row to cut at, and the crown and the trunk are drawn as two pictures, each as narrow as it can be.
+- **The horizon in pieces.** Only the nearest 90 metres are real. Behind them stand 32 flat pieces round the compass: forest, plain colour for the sea in the east, and Stenshuvud as one small picture.
+- **Sea without a sea.** The river, the outlet and the sea are ordinary ground polygons without texture. They take their colour from the sky once per frame, turned towards green. The surf is three strips that slide up the beach and fade.
 - **Land in rings.** The ground mesh follows the shoreline, so no polygon crosses the water's edge and sorting cannot go wrong there.
 
 ### Hiding what textures and polygons do
@@ -76,7 +80,7 @@ Those marked **W** have a switch in the Graphics workshop.
 - **No hidden sides.** Faces that can never be seen, such as the head inside the hat, are left out. That is faster, and they cannot show through.
 - **Untextured clothes.** Most of Linda is plain shaded polygons, which are faster and save video memory.
 
-### The cabin
+### Inside the house
 
 - **Painted rooms.** Two still pictures with 256 colours each, path-traced offline (`tools/render/cabin.html`).
 - **Furniture in front of her.** Parts of the picture are drawn again over Linda, at the depth of the furniture (`cabin.js` `draw`).

@@ -92,8 +92,8 @@ export class Play {
       case 'enter': G.door(true); break;
       case 'sit': S.fx('wood', { vol: 0.5 }); this.say('Time goes by. Any button to get up.', 150); this.sitYaw = 0; break;
       case 'stand': this.force = true; this.toastT = 0; break;
-      case 'nowater': S.fx('no'); this.say('Face the water to cast.'); break;
-      case 'nolure': S.fx('no'); this.say(`Out of ${s.L.id === 'worm' ? 'worms' : 'those'}. Get more in the cabin.`); break;
+      case 'nowater': S.fx('no'); this.say(W.shoreDist(s.x, s.z) > 14 && W.OPEN(W.wedge(s.x, s.z)) ? 'Too shallow here. The fish are in the lake.' : 'Face the water to cast.'); break;
+      case 'nolure': S.fx('no'); this.say(`Out of ${s.L.id === 'worm' ? 'worms' : 'those'}. Get more in the house.`); break;
       case 'lure': S.fx('tick', { vol: 0.8 }); this.lureT = 60; break;
       case 'ready': S.fx('tick', { vol: 0.4, pitch: 0.8 }); break;
       case 'cast': this.turned = this.bitten = false; S.fx('whoosh', { vol: 0.7 }); S.fx('drag', { vol: 0, tag: 5 }); if (e.perfect) { this.say('Clean cast!', 45); S.fx('bell', { vol: 0.16, pitch: 1.5 }); } break;
@@ -125,7 +125,7 @@ export class Play {
   // An empty cast: say what could be different.
   nothing() {
     const s = this.sim, n = nextPage(s);
-    this.say(n && !n.now ? `No bite. Best time for ${n.s.id === 'berta' ? 'Old Berta' : n.s.name.toLowerCase()}: ${n.s.when}. Sleep in the cabin to pass time.` : 'No bite. Let it sink deeper, or cast another way.', 130);
+    this.say(n && !n.now ? `No bite. Best time for ${n.s.id === 'berta' ? 'Old Berta' : n.s.name.toLowerCase()}: ${n.s.when}. Sleep in the house to pass time.` : 'No bite. Let it sink deeper, or cast another way.', 130);
   }
 
   splash(x, z, big) {
@@ -165,7 +165,7 @@ export class Play {
   sounds() {
     const s = this.sim, S = this.snd, F = s.fight, w = s.weather(), h = s.hour, near = clamp(1 - W.shoreDist(s.x, s.z) / 14, 0.15, 1);
     if (this.isUnder) S.beds({ under: 0.5, reel: 0 });
-    else { const b = { lap: 0.15 * near, wind: 0.07 + w.cloud * 0.06 }; if (w.rain > 0) b.rain = 0.32 * w.rain; if (h > 20.5 || h < 3.6) b.cricket = 0.1; if (W.stream && Math.abs(W.wedge(s.x, s.z) - 55) < 9) b.rain = Math.max(b.rain || 0, 0.12); S.beds(b); }
+    else { const b = { lap: 0.15 * near, wind: 0.07 + w.cloud * 0.06 }; if (w.rain > 0) b.rain = 0.32 * w.rain; if (h > 20.5 || h < 3.6) b.cricket = 0.1; if (W.stream && Math.abs(W.wedge(s.x, s.z) - 18) < 9) b.rain = Math.max(b.rain || 0, 0.12); S.beds(b); }
     if (F && F.st === 'run' && F.T > 30) S.bed('drag', 0.18 + F.T * 0.002, 0.7 + F.T * 0.008);
     if (!this.isUnder) S.nature(h, w.rain);
     const speed = s.mode === 'water' && s.reeling ? s.lv : F && F.reel ? 1.1 * F.reel : 0;
@@ -207,7 +207,7 @@ export class Play {
       default: {
         // Behind her shoulder. With the cabin in the way it swings round to the side
         // instead of closing in, or she would vanish under the lens at the door.
-        const C = W.CABIN, free = (q) => !(Math.abs(q[0] - C.x) < C.w / 2 + 0.7 && Math.abs(q[2] - C.z) < C.d / 2 + 0.7);
+        const C = W.CABIN, free = (q) => !(Math.abs(q[0] - C.x) < C.w / 2 + 1.5 && Math.abs(q[2] - C.z) < C.d / 2 + 1.5);         // clear of the thatch
         const round = (o, back) => [s.x - sx(a + o) * back, y0 + 2.35, s.z - cx(a + o) * back];
         let o = 0; p = round(0, 3.7);
         if (!free(p)) for (o = 128; o < 2048; o += 64) { const side = this.swing || 1; if (free(p = round(o * side, 3.4))) { o *= side; break; } if (free(p = round(-o * side, 3.4))) { o *= -side; this.swing = -side; break; } } else this.swing = 0;
@@ -431,7 +431,7 @@ export class Play {
 // What to do next, in two short lines.
 export function goal(s) {
   if (s.log.berta) return null;
-  if (s.entries >= 7 && !s.flags.red) return ['Next: the last page', 'Look at the photo in the cabin'];
+  if (s.entries >= 7 && !s.flags.red) return ['Next: the last page', 'Look at the photo in the house'];
   const n = nextPage(s); if (!n) return null;
   return [`Next: ${n.s.name}`, `${n.s.place}${n.now ? '' : ', ' + n.s.when}, ${n.s.use}`];
 }

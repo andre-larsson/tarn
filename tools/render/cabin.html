@@ -4,7 +4,7 @@
 import { CAMS, ROOM } from '/src/game/cabin-data.js';
 const post = (p, b) => fetch(p, { method: 'POST', body: b }), log = (s) => post('/log', String(s));
 addEventListener('error', (e) => log('error ' + e.message));
-const TEXN = ['t_log', 't_floor', 't_rug', 't_plank', 'i_photo', 't_bark', 't_redwall', 'f_pike'];
+const TEXN = ['t_plaster', 't_floor', 't_rug', 't_plank', 'i_photo', 't_bark', 't_redwall', 'f_pike'];
 // box: [x0,y0,z0, x1,y1,z1, texture (-1 none), scale, r,g,b, group, emissive kind]
 // groups: 1 bed 2 stove 3 table 4 chair 5 bench 6 box 7 window 8 fire 0 room
 const B = [];
@@ -19,7 +19,12 @@ box([-1.0, 0, -Z - .2], [.4, .98, -Z], 0, .62, W); box([-1.0, 1.95, -Z - .2], [.
 box([-1.0, .98, -Z - .16], [.4, 1.95, -Z - .12], -1, 1, [.5, .6, .8], 7, 1);
 for (const [a, b] of [[[-1.05, .93, -Z - .02], [.45, 1.0, -Z + .05]], [[-1.05, 1.93, -Z - .02], [.45, 2.0, -Z + .05]], [[-1.05, .93, -Z - .02], [-.98, 2, -Z + .05]], [[.38, .93, -Z - .02], [.45, 2, -Z + .05]], [[-.33, .98, -Z - .08], [-.27, 1.95, -Z - .02]], [[-1, 1.44, -Z - .08], [.4, 1.48, -Z - .02]]]) box(a, b, -1, 1, [.82, .8, .72]);
 box([-1.05, 1.1, -Z + .02], [-.86, 2.02, -Z + .07], -1, 1, [.62, .12, .1]); box([.26, 1.1, -Z + .02], [.45, 2.02, -Z + .07], -1, 1, [.62, .12, .1]); // curtains
-for (const x of [-2.2, 0, 2.2]) box([x - .09, H - .2, -Z], [x + .09, H, Z], 5, .8, [.8, .7, .6]);
+for (const x of [-2.2, 0, 2.2]) box([x - .09, H - .2, -Z], [x + .09, H, Z], 3, .5, [.34, .24, .17]);
+// The timber frame shows on the inside too.
+for (const x of [-2.2, .02, 2.45]) box([x, 0, Z - .015], [x + .13, H, Z], 3, .5, [.34, .24, .17]);
+for (const x of [-2.2, -1.2, .48, 2.2]) box([x, 0, -Z], [x + .12, H, -Z + .015], 3, .5, [.34, .24, .17]);
+for (const z of [-1.2, .1, 2.3]) box([-X, 0, z], [-X + .015, H, z + .13], 3, .5, [.34, .24, .17]);
+for (const z of [-2.55, .72, 2.3]) box([X - .015, 0, z], [X, H, z + .13], 3, .5, [.34, .24, .17]);
 box([-1.75, 0, -1.0], [1.35, .015, 1.0], 2, 1, W);                                       // rag rug (stretched to fit)
 // bed
 box([-3.45, .28, .15], [-2.4, .46, 2.2], 3, .5, [.8, .6, .42], 1); box([-3.42, .46, .2], [-2.42, .62, 2.1], -1, 1, [.75, .73, .68], 1);

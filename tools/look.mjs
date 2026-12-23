@@ -8,11 +8,12 @@ import { envAt, envUnder } from '../src/game/env.js';
 import { Sheet } from './png.mjs';
 const gpu = new GPU(), gte = new GTE(), g = new Gfx(gpu, gte), sc = new Scene(g);
 uploadTextures(gpu);
-const M = 128, out = new Uint8Array(320 * 240 * 4), sheet = new Sheet(3, 3);
+const M = 128, out = new Uint8Array(320 * 240 * 4), sheet = new Sheet(3, 4);
 const views = [
-  ['jetty dawn', 5, [-42, 2.9, 0], 1024, 90], ['yard day', 12, [-36, 2.6, -6], 3500, 60], ['cliff eve', 19.5, [10, 3, -18], 500, 40],
-  ['south dusk', 21.2, [-5, 2.6, -29], 200, 90], ['night', 23.5, [-20, 2.6, 20], 2400, 80], ['north day', 10, [4, 2.7, 31], 2048, 110],
-  ['under weeds', 12, [-22, -1.2, 14], 3700, 60, 1], ['under cliff', 12, [18, -3, 12], 900, 60, 1], ['under dusk', 21, [4, -2.6, -6], 300, 80, 1],
+  ['jetty dawn', 6.9, [-42, 2.9, 0], 1024, 90], ['house', 12, [-36, 2.6, -6], 3500, 60], ['jetty day', 13, [-27, 2.7, 0], 1024, 70],
+  ['Gropahålet', 17.8, [6, 2.9, 8], 640, 70], ['south to Stenshuvud', 11, [21, 5.4, -8], 1830, 60], ['meadow', 15, [4, 2.7, 20], 2500, 80],
+  ['river', 8, [1, 2.6, 8], 3880, 70], ['night', 22, [-20, 2.6, 20], 2400, 80], ['reeds', 18.6, [-5, 2.6, -29], 3900, 90],
+  ['under hole', 12, [18, -3, 12], 900, 60, 1], ['dune top', 9, [24, 5.2, -13], 3900, 130], ['beach', 10, [38, 4.6, 4], 1700, 90],
 ];
 for (const [name, h, p, yaw, pitch, under] of views) {
   let e = envAt(h);

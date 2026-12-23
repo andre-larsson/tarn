@@ -95,31 +95,46 @@ def gray(v, tint=(1, 1, 1), alpha=None):
     return np.dstack([v * tint[0], v * tint[1], v * tint[2], a])
 
 # --- World textures: palettes that fog with distance ---------------------------
-add('moss', tile('t_moss', 128, 128, bright=.92), fog=1)
-add('grass', tile('t_grass', 128, 128, bright=.95), fog=1)
-add('path', tile('t_path', 128, 128, bright=.95), fog=1)
+def shift(a, k):                          # towards autumn: greens turn to straw
+    r, g, b = a[..., 0].copy(), a[..., 1].copy(), a[..., 2].copy(); green = np.clip((g - np.maximum(r, b)) / 60., 0, 1) * k
+    a[..., 0] = np.clip(r + (g * 1.04 - r) * green, 0, 255); a[..., 1] = g * (1 - .1 * green); a[..., 2] = np.clip(b * (1 - .15 * green), 0, 255)
+    return a
+add('sand', tile('t_sand', 128, 128, sat=.62, bright=.97), fog=1)
+add('meadow', tile('t_meadow', 128, 128, sat=.95), fog=1)      # thin grass on sand
+add('floor', tile('t_floor_wood', 128, 128, sat=.95), fog=1)    # needles and cones
+# Where the grass gives way to sand: grass at the top, sand at the bottom, in ragged patches.
+a, b = tile('t_meadow', 128, 128, sat=.95), tile('t_sand', 128, 128, sat=.62, bright=.97)
+f = np.linspace(-.12, 1.12, 128)[:, None] + (noise(128, 128, 5, 21) * .30 + noise(128, 128, 14, 22) * .2 + noise(128, 128, 40, 23) * .12)
+k = np.clip((f - .5) * 9 + .5, 0, 1)[..., None]; add('edge', a * (1 - k) + b * k, fog=1)
+add('path', tile('t_path', 128, 128, bright=.95, sat=.62), fog=1)
 add('bed', tile('t_bed', 128, 128, con=1.25), fog=1)
 add('rock', tile('t_rock', 128, 128), fog=1)
 add('plank', tile('t_plank', 64, 64), fog=1)
 add('redwall', tile('t_redwall', 64, 64, sat=1.2), fog=1)
-add('roof', tile('t_roof', 64, 64), fog=1)
+add('timber', tile('t_timber', 64, 64, seam=False), fog=1)
+add('roof', tile('t_thatch', 64, 64), fog=1)
 add('bark', tile('t_bark', 32, 64), fog=1)
 add('birchbark', tile('t_birchbark', 32, 64), fog=1)
 ASPECT = {}
-for n, w, h in [('spruce', 64, 128), ('pine', 64, 128), ('birch', 64, 128), ('dead', 64, 128), ('reeds', 64, 64), ('fern', 64, 64), ('weed', 64, 128), ('lily', 64, 64)]:
-    a, ASPECT[n] = cutout('b_' + n, w, h, thr=.38 if n != 'dead' else .3, bright=1.08 if n in ('spruce', 'pine') else 1.)
-    add(n, a, fog=1)
+PIC = dict(pinetall='pine_tall', birch='birch', birchbare='birch_bent', young='young_pine')
+for n, w, h in [('pinetall', 64, 128), ('alder', 64, 128), ('pine', 64, 128), ('birch', 64, 128), ('birchbare', 64, 128), ('young', 64, 64), ('marram', 64, 64), ('rose', 64, 64), ('reeds', 64, 64), ('fern', 64, 64), ('weed', 64, 128), ('lily', 64, 64)]:
+    a, ASPECT[n] = cutout('b_' + PIC.get(n, n), w, h, thr=.33 if n in ('birchbare', 'pinetall') else .38, sat=dict(pine=.62, alder=.72, rose=.66, birch=.6, marram=.8, reeds=.85).get(n, 1.), bright=dict(pinetall=1.08, birchbare=1.08, birch=.86).get(n, 1.))
+    add(n, shift(a, dict(reeds=.75, fern=1., alder=.35, lily=.3, birch=.45).get(n, 0)), fog=1)
 
-# Horizon strip: flat colours would do, but the photo gives it a ragged edge.
-a, _ = cutout('p_ridge', 256, 80, fit=False, sat=.9)
-a = a[:48].copy()                        # the photo's own lake starts below this
-col = a[..., 3] > 0
+# The wall of forest, four pieces side by side. Only the skyline is ragged: nothing shows between the trunks.
+a, _ = cutout('p_wood', 256, 96, fit=False, thr=.45)
 for x in range(256):
-    ys = np.where(col[:, x])[0]
+    ys = np.where(a[:, x, 3] > 0)[0]
     if len(ys): a[ys[0]:, x, 3] = 255
-    for y in range(1, 48):
+    for y in range(1, 96):
         if a[y, x, :3].sum() < 6 and a[y, x, 3] > 0: a[y, x, :3] = a[y - 1, x, :3]
-add('ridge', a, fog=1)
+add('wood', a, fog=1)
+# Stenshuvud from the north: the sea on the left, a steep wooded head, a long back inland.
+x = np.linspace(0, 1, 128); top = np.interp(x, [0, .05, .11, .2, .3, .38, .47, .54, .62, .74, .87, 1], [0, .06, .42, .82, 1, .97, .78, .84, .72, .42, .2, .1])
+top = np.maximum(top + (noise(128, 1, 40, 5)[0] * .012 + noise(128, 1, 12, 8)[0] * .014) * (top > .1), 0)
+yy = (31.5 - np.arange(32)[:, None]) / 30.
+lit = 1 - np.clip(yy / np.maximum(top[None], .05), 0, 1) * .25 + noise(128, 32, 14, 3) * .07
+a = np.dstack([58 * lit, 74 * lit, 62 * lit, np.where(yy < top[None], 255., 0)]); add('stens', a, fog=1)
 
 FISH = ['perch', 'roach', 'bream', 'tench', 'zander', 'pike', 'trout', 'berta']
 SHAPE = {}
@@ -167,7 +182,7 @@ for x in (32, 63): d.line((x, 0, x, 63), fill=(236, 230, 214), width=3)
 d.rectangle((32, 0, 63, 2), fill=(236, 230, 214))
 for x in range(40, 62, 6): d.line((x, 3, x, 63), fill=(44, 62, 52))
 d.rectangle((56, 32, 58, 36), fill=(200, 180, 110))
-d.rectangle((0, 32, 31, 47), fill=(20, 84, 156)); d.rectangle((9, 32, 13, 47), fill=(244, 196, 40)); d.rectangle((0, 38, 31, 41), fill=(244, 196, 40))
+d.rectangle((0, 32, 31, 47), fill=(186, 28, 36)); d.rectangle((9, 32, 13, 47), fill=(244, 196, 40)); d.rectangle((0, 38, 31, 41), fill=(244, 196, 40))
 d.rectangle((0, 48, 31, 63), fill=(108, 112, 118))
 for x in range(0, 32, 4): d.line((x, 48, x, 63), fill=(74, 78, 84))
 for y in (48, 56, 63): d.line((0, y, 31, y), fill=(74, 78, 84))
@@ -419,6 +434,15 @@ for t in order:
 # The same lake-bed texels under a second palette whose colours allow blending.
 b = next(t for t in T if t['name'] == 'bed'); q = np.where(b['pal'] > 0, b['pal'] | 0x8000, 0)
 cl = ((480 + fixn // 4) << 6) | (60 + fixn % 4); fixn += 1
+# Standing pictures are drawn as two pieces, each as narrow as what it shows: a tree is
+# mostly air beside its trunk, and the chip has to walk through all of it.
+for t in T:
+    if t['name'] not in ASPECT: continue
+    on = t['a'][..., 3] > 127; h, w = on.shape
+    def span(a, b):
+        c = np.where(on[a:b].any(0))[0]; return (int(c[0]), int(c[-1]) + 1) if len(c) else (0, 1)
+    best = min(range(4, h - 3), key=lambda v: v * np.diff(span(0, v))[0] + (h - v) * np.diff(span(v, h))[0])
+    meta[t['name']]['cut'] = [best, *span(0, best), *span(best, h)]
 meta['bedadd'] = dict(meta['bed'], clut=int(cl), fog=0, pal=[int(c) for c in q])
 assert fogn <= 40, fogn
 assert fixn <= 128

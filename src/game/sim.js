@@ -97,7 +97,7 @@ export class Sim {
   canStand(x, z) {
     if (W.onJetty(x, z)) return true;
     const d = W.shoreDist(x, z), i = W.wedge(x, z);
-    if (d < (W.cliff(i) > 0.3 ? 1.7 : 0.6) || d > (W.YARD(i) ? 17 : 7.6)) return false;
+    if (d < 0.6 || W.wet(i) || d > (W.YARD(i) ? 17 : W.OPEN(i) && W.OPEN(i + 1) ? 40.5 : 7.6)) return false;      // over the dunes to the beach
     const C = W.CABIN;
     if (Math.abs(x - C.x) < C.w / 2 + 0.45 && Math.abs(z - C.z) < C.d / 2 + 0.45) return false;
     for (const t of W.TREES) if (t.r && (t.x / 128 - x) ** 2 + (t.z / 128 - z) ** 2 < 0.36) return false;

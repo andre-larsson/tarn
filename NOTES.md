@@ -7,12 +7,15 @@
 ## Provisional calls
 
 - **Own machine instead of three.js.** `ps1-gfx` runs the console's pipeline on a three.js scene. Tricks like palette fog, using the frame as a texture or ordering-table sections need the real video memory and packet lists, so the game has its own software chips. The television shader is ported from `ps1-gfx`.
-- **Setting:** the forest lake Grimsjön, Linda, her grandfather's logbook, and Old Berta, a 19.4 kg pike. The names Linda, Grimsjön and Gammelgäddan were chosen on request (first Maj, Svarttjärn and Gamla Berta). Several real lakes are called Grimsjön; this one is invented. Species and seasons are plausible for a Swedish lake; behaviour is simplified for play.
+- **Setting:** Yngsjön in Skåne, September 1998, with Linda, her grandfather's logbook, and Old Berta, a 19.4 kg pike. Yngsjön was a real small lake beside the river Helge å, drained long ago; the game is set as if it had survived. Gropahålet is the real place where the river runs out to the sea, after a ditch dug there burst open in a flood (Swedish Wikipedia gives both 1775 and 1785). Today it is a nature reserve for its dunes with pines. The game's lake is far smaller than the area and its shape is invented. The names Linda and Gammelgäddan were chosen on request (first Maj and Gamla Berta). The lake was first an invented forest lake, called Svarttjärn and then Grimsjön.
+- **The look follows pictures of the place** given with the second request: a broad pale beach, a narrow belt of marram, then dense pine forest that begins at once, thin olive-brown grass on sand with needles and cones, and muted colours. The first try had fields and pollarded willows, which belong further inland. The pictures were used to look at only; nothing in the game is copied from them.
+- **Liberties with the place:** Stenshuvud is about 24 km down the coast and would be a pixel or two high, so it is drawn several times too large. The dunes have a real gap at Gropahålet, but the lake, the river and the sea did not meet like this. Pike, perch, zander and sea trout live in the lower Helge å; roach, bream and tench are assumed.
+- **Hours follow September:** sunrise about 6:30, sunset a little after 19. The fish keep the same habits as in the first version, moved to the new dawn and dusk.
 - **The studio is called A403**, on request (first "Kallvatten", which was invented). The year 1998 is invented. No real company's logo or boot screen is imitated.
 - **Tank controls by default**, with camera steering in Options.
 - **Composite video by default.** It melts the dither the way televisions did.
 - **Underwater view by default** when a lure is in the water, since watching a fish follow is the best part. △ changes it.
-- **Autosave** on entering the cabin and on every new species, besides saving in the logbook. Not period-correct, but kinder.
+- **Autosave** on entering the house and on every new species, besides saving in the logbook. Not period-correct, but kinder.
 
 ## Measurements (22 December 2026, this desktop)
 
@@ -57,3 +60,18 @@ A playtest found the figure and the cabin buggy, and the game confusing. `tools/
 - Nobody has played it from start to credits yet; only the bots have. A first playthrough should take 30 to 60 minutes (a guess).
 - Nobody has listened to the music yet. Levels and tuning were only measured.
 - Fight difficulty needs a human's opinion.
+
+## Yngsjön
+
+The forest lake became Yngsjön on request. Drawing time over the whole shore in eight directions, in vertical blanks (a frame may take two):
+
+| Hour | Forest lake (`main`), slow views | Yngsjön, slow views |
+|---|---|---|
+| 7 | 15.5% | 0.2% |
+| 13 | 24.9% | 2.7% |
+| 19 | 21.8% | 1.9% |
+
+The forest lake was measured in 1248 views up to 7 m from the shore, Yngsjön in 1568 views that also cover the dunes and the beach. The savings are the wall of forest instead of rows of trees, trees cut in two pieces, reflections that would fall on land, and fewer reeds close to the camera. The slowest views left are across the whole lake from the dune in the south-east, and past the corner of the house.
+
+- The old stream was a ford. The river and Gropahålet are open water, so each has a plank bridge, and Linda can no longer walk there. On both sides of Gropahålet she can cross the dunes and walk down to the sea.
+- Found on the way, and also in the first version: when one fish turned away from the lure and another began to follow, the interest gauge could ask for a reason that did not exist yet, and the page reported an error. About 1% of simulated casts, all with the worm.

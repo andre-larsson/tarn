@@ -19,7 +19,7 @@ import { Sim } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
 import { CAMS, SPOTS, SOLID, camFor } from '../src/game/cabin-data.js';
-import { depthAt, BEDMESH_U, LANDMESH, ground } from '../src/game/world.js';
+import { depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
 import { game, measure, PARTS } from './holes.mjs';
 import { run as sorting, VIEWS } from './sort.mjs';
 import { list, look, problems } from './ui.mjs';
@@ -95,6 +95,9 @@ await test('lake: every fishing spot, the bench and the cabin can be walked to',
   const near = (x, z, r) => [...seen].some((v) => { const [i, j] = v.split(',').map(Number); return Math.hypot(i * k - x, j * k - z) < r; });
   for (const id of Object.keys(PLAN)) { const t = new Sim(1); Bot.stand(t, id); assert.ok(near(t.x, t.z, 0.6), `${id} spot`); assert.ok(t.waterAhead(), `${id} has no water ahead`); }
   assert.ok(near(-42.5, 3.4, 1.4), 'bench'); assert.ok(near(-46.5, 5.5, 1.6), 'cabin door');
+  for (const B of BRIDGES) for (const k of [0.05, 0.5, 0.95]) assert.ok(near(B.a[0] + B.ux * B.len * k, B.a[1] + B.uz * B.len * k, 0.4), 'bridge');
+  for (const v of seen) { const [i, j] = v.split(',').map(Number); const x = i * k, z = j * k; assert.ok(onJetty(x, z) || (ground(x, z) > 0 && !wet(wedge(x, z))), `she stands on the water at ${x.toFixed(1)},${z.toFixed(1)}`); }
+  assert.ok([...seen].some((v) => { const [i, j] = v.split(',').map(Number); return floorAt(i * k, j * k) > 3; }), 'the top of the dune');
 });
 await test('gauges: a fish that has only just begun to follow has a reason to show', () => {
   const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); Bot.stand(sim, 'roach'); const play = new Play(G, sim); play.demo = false; G.go(play, true);

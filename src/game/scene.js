@@ -159,17 +159,63 @@ export class Scene {
       const k = 0.34 + e.cloud * 0.5;
       g.image(TEX.cloud, q[0] - w, q[1] - 22, w * 2, 52, { sec: S, z: 10, semi: 2, mir: !!mir, color: rgb(((ck & 255) * k) | 0, (((ck >> 8) & 255) * k) | 0, (((ck >> 16) & 255) * k) | 0) });
     }
-    // Forest on the horizon: one strip, repeated eight times round the compass.
-    const cl = g.clut(TEX.ridge, e.far < 58 * M ? 14 : 12);
+    // The horizon, in 32 pieces round the compass: open sea in the east, forest everywhere else.
+    const fog = e.far < 58 * M ? 14 : 13, z8 = { sec: S, z: 8 }, seaC = lerpRgb(mulRgb(e.top, 0x6c7050), e.hor, 1100), zoom = g.gte.H / 280;
     const first = Math.floor((cam.yaw - 420) / 128);
     for (let k = first; k < first + 8; k++) {
       const a0 = ang(k * 128 - cam.yaw), a1 = a0 + 128;
       if (a0 < -900 || a1 > 900) continue;
       const x0 = 160 + ((rsin(a0) * g.gte.H) / rcos(a0) | 0), x1 = 160 + ((rsin(a1) * g.gte.H) / rcos(a1) | 0);
       if (x1 < 0 || x0 > 320) continue;
-      const u = (k & 3) * 64;
-      g.image(TEX.ridge, x0, hy - 24, x1 - x0, 30, { sec: S, z: 8, u, tw: 64, clut: cl });
-      if (g.t.mirror) g.image({ ...TEX.ridge, v: TEX.ridge.v }, x0, hy + 30, x1 - x0, -28, { sec: OT.MIRROR, z: 255, u, tw: 64, clut: cl, color: 0x686460 });
+      const q = ((k % 32) + 32) % 32, u = (k & 3) * 64;
+      if (q >= 2 && q < 15) { g.grad(x0, hy, x1 - x0, 9, lerpRgb(seaC, e.hor, 700), lerpRgb(seaC, e.hor, 700), seaC, seaC, z8); continue; }
+      const T = TEX.wood, cl = g.clut(T, fog), up = Math.round(13 * zoom), h = Math.round(18 * zoom);
+      g.image(T, x0, hy - up, x1 - x0, h, { ...z8, u, tw: 64, th: 56, clut: cl });
+      if (g.t.mirror) g.image(T, x0, hy + up + 5, x1 - x0, -h + 2, { sec: OT.MIRROR, z: 255, u, tw: 64, th: 56, clut: cl, color: 0x686460 });
+    }
+    // Stenshuvud, far down the coast. From here it is one pixel high, so it is drawn as people remember it.
+    // The same picture, small and turned round, is the coast bending out of sight in the north.
+    for (const [yaw, wide, high, mir] of [[1895, 116, 20, false], [262, 70, 9, true]]) {
+      const p = at(yaw, 0); if (!p) continue;
+      const w = Math.round(wide * zoom), h = Math.round(high * zoom), cl = g.clut(TEX.stens, fog - (mir ? 0 : 2));
+      g.image(TEX.stens, p[0] - (w >> 1), hy - h + 3, w, h, { sec: S, z: 7, clut: cl, mir });
+      if (g.t.mirror) g.image(TEX.stens, p[0] - (w >> 1), hy + h, w, -h, { sec: OT.MIRROR, z: 254, clut: cl, mir, color: 0x686460 });
+    }
+  }
+
+  // A reflection is seen where the line from the lens to the upside-down tree meets
+  // the surface. If that is on land for the top, middle and foot, it is not drawn.
+  mirrored(T) {
+    const { x, y, z } = this.cam, c = Math.max(1, -y);
+    for (const h of [T.h, T.h >> 1, T.h >> 3]) { const k = c / (c + h - T.y); if (W.shoreDist((x + (T.x - x) * k) / M, (z + (T.z - z) * k) / M) < 0.8) return true; }
+    return false;
+  }
+
+  // The river, the outlet and the sea take their colour from the sky, like the lake.
+  sea(s) {
+    const m = W.SEAMESH[s], e = this.env; if (!m.faces.length) return;
+    const v = this.cam.view.t, r = this.cam.view.m, lo = mulRgb(e.top, 0x443e36), hi = lerpRgb(e.hor, e.fog, 1200);
+    const f = (this._sf || (this._sf = []))[s] || (this._sf[s] = { v: m.v, faces: m.faces.map((F) => ({ ...F, ring: F.c[0], c: [0, 0, 0, 0] })) });
+    const teal = mulRgb(rgb(58, 104, 98), e.tint), pale = mulRgb(rgb(146, 152, 124), e.tint);         // sand showing through, then deep water
+    for (const F of f.faces) F.i.forEach((q, k) => {
+      const d = v[2] + ((r[6] * m.v[q * 3] + r[8] * m.v[q * 3 + 2]) >> 12), c = lerpRgb(lo, hi, Math.max(0, Math.min(4096, ((d - 2 * M) * 4096) / (24 * M) | 0)));
+      if (F.ring < W.SEA_RING) {                              // the bottom shows through close by, as it does in the lake
+        const near = Math.max(0, Math.min(1, 1 - (d - 3 * M) / (11 * M))), b = TEX.bedadd.avg;
+        F.c[k] = rgb(Math.min(255, (c & 255) + (b & 255) * near * 0.3), Math.min(255, (c >> 8 & 255) + (b >> 8 & 255) * near * 0.3), Math.min(255, (c >> 16 & 255) + (b >> 16 & 255) * near * 0.3)); return;
+      }
+      F.c[k] = k > 1 ? lerpRgb(c, pale, 2700) : lerpRgb(c, teal, 2000);
+    });
+    this.g.draw(f, this.cam.view, { sec: OT.WORLD, bias: 22, sub: 1300, tint: 0x808080 });
+  }
+
+  // Three lines of surf that run up the beach and fade, one after the other.
+  surf(list) {
+    const g = this.g, S = this._surf || (this._surf = W.BEACH.map((b) => ({ ...b, m: { v: new Int16Array(12), faces: [{ i: [0, 1, 2, 3], tex: null, uv: null, c: [0, 0, 0, 0], semi: 2, both: true }] } })));
+    for (const b of S) if (list.includes(b.s)) for (let n = 0; n < 3; n++) {
+      const p = ((this.t * 9 + n * 1365) & 4095) / 4096, d = (9 - 10.6 * p) * M, w = (0.5 + 1.1 * p) * M, k = (Math.sin(p * Math.PI) * 88 * this.env.light) | 0, v = b.m.v, f = b.m.faces[0];
+      for (const [q, o, y] of [[0, d + w, 0], [1, d + w, 0], [2, d, -3], [3, d, -3]]) { const e = b.p[q & 1], j = Math.sin(b.i * 1.7 + (q & 1) * 1.7 + n * 2) * 60; v[q * 3] = e[0] + e[2] * (o + j); v[q * 3 + 1] = y; v[q * 3 + 2] = e[1] + e[3] * (o + j); }
+      f.c[0] = f.c[1] = 0; f.c[2] = f.c[3] = rgb(k, k, k);
+      g.draw(b.m, this.cam.view, { sec: OT.WORLD, bias: 6, tint: 0x808080, noFog: true });
     }
   }
 
@@ -242,26 +288,32 @@ export class Scene {
     this.sky();
     const list = this.slices(30);
     for (const s of list) g.draw(W.LANDMESH[s], cam.view, { sec: OT.WORLD, bias: 20, sub: 1300, tint: 0x808080 });
+    for (const s of list) this.sea(s);
+    this.surf(list);
     for (const s of list) this.bed(s);
     this.water(list);
-    if (g.t.mirror) for (const s of list) g.draw(W.SHOREREFL[s], cam.view, { sec: OT.MIRROR, shift: 6 });
+    for (const s of list) g.draw(W.WOODMESH[s], cam.view, { sec: OT.WORLD, bias: 4, sub: 900, tint: 0x808080 });
+    if (g.t.mirror) for (const s of list) {
+      if (W.BANKFOOT[s].some((F) => this.mirrored(F))) g.draw(W.SHOREREFL[s], cam.view, { sec: OT.MIRROR, shift: 6 });
+      const F = W.WOODFOOT[s]; if (F && this.mirrored(F)) g.draw(W.WOODREFL[s], cam.view, { sec: OT.MIRROR, shift: 6, sub: 0, bias: 6, tint: 0x5c5852 });
+    }
 
     // Lights near the lamp are added per vertex elsewhere; the glow is a sprite.
     g.gte.setMatrix(cam.view);
     const wob = (ph) => (rsin(t * 50 + ph) * 5) >> 12;
     for (const T of W.TREES) {
       const vz = this.depthOf(T.x, T.z);
-      if (vz < 190 || vz > g.fogFar) continue;
+      if (vz < 190 || vz > g.fogFar || (T.h < 340 && vz > 38 * M)) continue;
       g.billboard(T.t, T.x, T.y, T.z, T.w, T.h, { mir: T.mir, sway: T.d > 3 ? (rsin(t * 18 + T.x) * 14) >> 12 : 0 });
-      if (g.t.mirror && T.d < 12 && T.h > 400) {
+      if (g.t.mirror && T.d < 12 && T.h > 400 && this.mirrored(T)) {
         g.billboard(T.t, T.x + wob(T.x), -T.y, T.z, T.w, T.h, { mir: T.mir, flip: true, sec: OT.MIRROR, shift: 6, color: 0x5a5650 });
       }
     }
     for (let k = 0; k < W.REEDS.length; k++) {
-      // While she fishes, reeds in the line of sight go, and every other one close
-      // by: they stand in front of each other, and all of them have to be filled.
+      // Close by, every other reed goes: they stand in front of each other, and all
+      // of them have to be filled. While she fishes, those in the line of sight go too.
       const R = W.REEDS[k], C = this.clearing;
-      if (C && (this.inWay(R.x, R.z) || (k & 1 && Math.abs(R.x - C[4]) < 9 * M && Math.abs(R.z - C[5]) < 9 * M))) continue;
+      if ((k & 1 && Math.abs(R.x - (C ? C[4] : cam.x)) < 9 * M && Math.abs(R.z - (C ? C[5] : cam.z)) < 9 * M) || (C && this.inWay(R.x, R.z))) continue;
       g.billboard(R.t, R.x, 20, R.z, R.w, R.h, { mir: R.mir, sway: (rsin(t * 30 + R.ph) * 22) >> 12 });
       if (g.t.mirror && this.depthOf(R.x, R.z) > 9 * M) g.billboard(R.t, R.x + wob(R.ph), -8, R.z, R.w, R.h, { mir: R.mir, flip: true, sec: OT.MIRROR, shift: 6, color: 0x605c56 });
     }
@@ -269,7 +321,7 @@ export class Scene {
       const vz = this.depthOf(L.x, L.z);
       if (vz > 100 && vz < 34 * M) this.flatQuad(TEX.lily, L.x, -3, L.z, L.w >> 1, 0x808080, OT.WATER, { ry: L.ph, shift: 11 });
     }
-    for (const P of W.PROPS) this.object(P.model, P.x, P.y, P.z, P.ry, { sub: P.sub ? 1100 : 320, cuts: P.sub ? 3 : 1, bias: P.bias, tint: 0x808080 });
+    for (const P of W.PROPS) this.object(P.model, P.x, P.y, P.z, P.ry, { rz: P.lean, sub: P.sub ? 1100 : 320, cuts: P.sub ? 3 : 1, bias: P.bias, tint: 0x808080 });
     for (const R of W.ROCKS) if (!R.under) this.object(R.model, R.x, R.y, R.z, R.ry, { s: R.s, sub: 320, cuts: 1, tint: 0x808080 });
     const bob = (rsin(t * 40) * 5) >> 12;
     this.object(W.BOAT, -30.6 * M | 0, 14 + bob, -3.1 * M | 0, 90, { rx: (rsin(t * 31) * 24) >> 12, rz: (rsin(t * 26) * 30) >> 12, sub: 320, cuts: 1 });
@@ -295,7 +347,7 @@ export class Scene {
   }
 
   smoke() {
-    const g = this.g, x = (W.CABIN.x - 1.4) * M, z = (W.CABIN.z - 0.65) * M, y = -(W.ground(W.CABIN.x + 3, W.CABIN.z) + W.CABIN.h + 2.8) * M;
+    const g = this.g, x = (W.CABIN.x - 1.4) * M, z = (W.CABIN.z - 0.65) * M, y = -(W.ground(W.CABIN.x + 3, W.CABIN.z) + W.CABIN.h + W.CABIN.rise + 0.9) * M;
     g.gte.setMatrix(this.cam.view);
     for (let i = 0; i < 6; i++) {
       const a = (this.t + i * 22) % 132, k = 60 - (a * 60 / 132) | 0;
@@ -365,6 +417,7 @@ export class Scene {
     }
     for (const L of W.LILIES) this.flatQuad(TEX.lily, L.x, 2, L.z, L.w >> 1, 0x405040, OT.WORLD, { ry: L.ph, bias: 4 });
     for (const R of W.ROCKS) if (R.under) this.object(R.model, R.x, R.y, R.z, R.ry, { s: R.s, sub: 320, cuts: 1, tint: 0x808080 });
+    for (const P of W.STAKES) this.object(P.model, P.x, P.y, P.z, P.ry, { rz: P.lean, sub: 320, cuts: 1, tint: 0x808080 });
     this.object(W.BOAT, W.WRECK.x, W.WRECK.y, W.WRECK.z, 700, { rz: 420, rx: 90, sub: 320, cuts: 1, tint: mulRgb(e.tint, 0x506058) });
     for (const z of [W.JETTY.z0 + 0.2, W.JETTY.z1 - 0.2]) for (let x = -35; x < -26; x += 2.17) {
       const X = x * M | 0, Z = z * M | 0;

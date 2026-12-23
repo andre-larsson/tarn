@@ -98,14 +98,15 @@ export class Title {
     if (this.idle > 30 * 26) this.game.go(new Demo(this.game));
   }
   draw() {
-    const { game: G, t } = this, ui = G.ui, g = G.g, f = lakeShot(G, t, 4.5 + ((t / 2600) % 3), 0);
+    const { game: G, t } = this, ui = G.ui, g = G.g, f = lakeShot(G, t, 6.3 + ((t / 2600) % 3), 0);
     if (G.hideHud) return;
     const k = Math.min(1, t / 40), y = 26 - Math.round((1 - k) ** 2 * 100);
     g.sprite(TEX.logo, 32, y, { z: 5 });
     // A glint: the same letters again, added on top through a moving window.
     const gx = (t * 5) % 520; if (gx < 256) g.sprite(TEX.logo, 32 + gx, y, { u: gx, w: Math.min(14, 256 - gx), semi: 2, z: 3, color: rgb(90, 90, 90) });
+    const tag = ui.width('Eight fish. One of them remembers.') + 12; ui.plate(160 - (tag >> 1), 103, tag, 15);
     ui.text('Eight fish. One of them remembers.', 160, 104, { align: 1, color: rgb(214, 206, 184) });
-    if (!this.menu) { if ((t >> 4) & 1 || t < 30) ui.text(ui.keys ? 'PRESS ENTER' : 'PRESS START', 160, 164, { big: true, align: 1 }); ui.text('1998 A403', 160, 212, { align: 1, color: rgb(140, 142, 144) }); } else {
+    if (!this.menu) { ui.plate(92, 162, 136, 25); ui.plate(124, 211, 72, 15); if ((t >> 4) & 1 || t < 30) ui.text(ui.keys ? 'PRESS ENTER' : 'PRESS START', 160, 164, { big: true, align: 1 }); ui.text('1998 A403', 160, 212, { align: 1, color: rgb(140, 142, 144) }); } else {
       const n = this.menu.list.length, top = this.sure ? 34 : 0, h = n * 17 + 16 + top; ui.window(58, 126, 204, h); this.menu.draw(ui, 70, 135 + top, 180, { step: 17 });
       if (this.sure) ['A new game replaces your save', `from day ${G.save.day}, ${Object.keys(G.save.log).length} of 8 fish.`].forEach((l, i) => ui.text(l, 74, 135 + i * 14, { color: COL.gold }));
     }
@@ -224,7 +225,7 @@ export class Tackle {
 export class Bed {
   constructor(game, cabin) {
     this.game = game; const s = cabin.sim, go = (h) => ({ act: () => { game.closeOverlay(); game.sleep(cabin, h); } });
-    this.menu = new Menu([{ label: 'Before sunrise', value: '04:00', ...go(4) }, { label: 'Morning', value: '07:00', ...go(7) }, { label: 'Midday', value: '12:00', ...go(12) }, { label: 'Evening', value: '18:30', ...go(18.5) }, { label: 'Stay up', act: () => game.closeOverlay() }]); this.s = s;
+    this.menu = new Menu([{ label: 'Before sunrise', value: '05:30', ...go(5.5) }, { label: 'Morning', value: '07:00', ...go(7) }, { label: 'Midday', value: '12:00', ...go(12) }, { label: 'Evening', value: '17:00', ...go(17) }, { label: 'Stay up', act: () => game.closeOverlay() }]); this.s = s;
   }
   step(inp) { if (inp.hit(PAD.CIR)) this.game.closeOverlay(); else this.menu.step(inp, this.game.snd); }
   draw() { const ui = this.game.ui; ui.window(70, 66, 180, 108, { title: 'Sleep until' }); this.menu.draw(ui, 84, 82, 152); }
@@ -266,16 +267,26 @@ export class MapPage {
   constructor(game, sim, inside) { this.game = game; this.sim = sim; this.inside = inside; this.t = 0; }
   step(inp) { this.t++; if (inp.any) { this.game.snd.fx('page', { vol: 0.4 }); this.game.closeOverlay(); } }
   draw() {
-    const { g, ui } = this.game, s = this.sim, cx = 181, cy = 116, k = 2.3, ink = rgb(26, 16, 14), P = (x, z) => [cx + x * k | 0, cy - z * k | 0], n = nextPage(s);
+    const { g, ui } = this.game, s = this.sim, cx = 160, cy = 118, k = 2.3, ink = rgb(26, 16, 14), P = (x, z) => [cx + x * k | 0, cy - z * k | 0], n = nextPage(s);
     g.grad(16, 16, 288, 208, rgb(206, 190, 154), rgb(190, 172, 134), rgb(186, 168, 130), rgb(156, 138, 104), { z: 12 });
     for (let i = 0; i < 64; i++) { const j = (i + 1) & 63, a = i * Math.PI / 32, b = j * Math.PI / 32, p = P(Math.cos(a) * W.RADIUS[i], Math.sin(a) * W.RADIUS[i]), q = P(Math.cos(b) * W.RADIUS[j], Math.sin(b) * W.RADIUS[j]); g.tri(cx, cy, q[0], q[1], p[0], p[1], rgb(126, 146, 142), { z: 10 }); g.line(p[0], p[1], q[0], q[1], rgb(50, 70, 96), { z: 8 }); g.line(p[0], p[1] + 1, q[0], q[1] + 1, rgb(50, 70, 96), { z: 8 }); }
     const at = (i, d) => { const a = i * Math.PI / 32, r = W.RADIUS[Math.round(i) & 63] + d; return P(Math.cos(a) * r, Math.sin(a) * r); }, T = (t, x, y, o = {}) => ui.text(t, x, y, { color: ink, clut: INK_CLUT, z: 4, ...o }), note = (i, d, t, al = 1) => { const p = at(i, d); T(t, p[0], p[1] - 6, { align: al }); };
-    note(23, -8, 'Reeds'); note(40, -9, 'Lilies'); note(55, 4, 'Stream', 0); note(6.5, -13, 'Deep'); note(8, 4, 'Cliff', 0); note(48, -5, 'Mud');
-    const c = P(-55, 8), J = P(W.JETTY.x0, 0), J2 = P(W.JETTY.x1, 0); g.tile(c[0], c[1], 16, 11, rgb(84, 60, 44), { z: 6 }); T('Cabin', c[0], c[1] + 12); T('Jetty', J2[0] - 6, J2[1] + 5); g.tile(J[0], J[1] - 1, J2[0] - J[0], 3, rgb(90, 70, 50), { z: 6 });
+    // The river from the north, the way out to the sea, and the coast. Not to scale: the sea is further off.
+    const lake = rgb(126, 146, 142), edge = rgb(50, 70, 96), band = (a, b, w) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = Math.round((b[1] - a[1]) / l * w), ny = Math.round((a[0] - b[0]) / l * w); g.tri(a[0] - nx, a[1] - ny, a[0] + nx, a[1] + ny, b[0] - nx, b[1] - ny, lake, { z: 7 }); g.tri(a[0] + nx, a[1] + ny, b[0] - nx, b[1] - ny, b[0] + nx, b[1] + ny, lake, { z: 7 }); for (const k of [-1, 1]) g.line(a[0] + nx * k, a[1] + ny * k, b[0] + nx * k, b[1] + ny * k, edge, { z: 6 }); };
+    const coast = (y) => 289 + Math.round(Math.sin(y * 0.035) * 3), mouth = at(7.5, -1.5), river = at(18, -1.5);
+    for (let y = 16; y < 224; y += 8) { const a = coast(y), b = coast(y + 8); g.tri(a, y, 304, y, b, y + 8, lake, { z: 9 }); g.tri(304, y, b, y + 8, 304, y + 8, lake, { z: 9 }); g.line(a, y, b, y + 8, edge, { z: 8 }); }
+    band(river, [river[0] + 7, 34], 3); band([river[0] + 7, 34], [river[0] - 2, 16], 3); band(mouth, [coast(56) + 2, 56], 3);
+    note(23, -8, 'Reeds'); note(40, -9, 'Lilies'); T('River', river[0] + 15, 28); T('Gropahålet', mouth[0] + 13, mouth[1] + 1); T('Dunes', 269, 116, { align: 1 }); note(48, -5, 'Mud');
+    // The forest, a tree here and there, where no name or road is in the way.
+    for (let k = 0; k < 280; k++) {
+      const i = (k * 0.618 * 64) % 64, d = 9 + (k * 7.31) % 26, [x, y] = at(i, d); if (W.OPEN(i | 0) || (i > 27.5 && i < 37.5) || (i > 15.5 && i < 21) || x < 22 || x > 280 || y < 44 || y > 198 || (x < 84 && y > 96 && y < 140)) continue;
+      g.tri(x - 3, y + 3, x + 3, y + 3, x, y - 5, rgb(84, 100, 74), { z: 9 });
+    }
+    const c = P(-55, 8), J = P(W.JETTY.x0, 0), J2 = P(W.JETTY.x1, 0); g.tile(c[0], c[1], 16, 11, rgb(84, 60, 44), { z: 6 }); T('House', c[0], c[1] + 12); T('Jetty', J2[0] - 6, J2[1] + 5); g.tile(J[0], J[1] - 1, J2[0] - J[0], 3, rgb(90, 70, 50), { z: 6 });
     // The page to go for next, as a pin where grandfather found it.
     if (n) { const [x, y] = at(n.s.spoke, n.s.id === 'zander' ? -16 : -4), w = ui.width(n.s.name) + 8, l = Math.max(20, Math.min(300 - w, x - (w >> 1))), top = y - 22 - ((this.t >> 4) & 1); g.tile(l, top, w, 14, rgb(28, 40, 58), { z: 3 }); g.tri(x - 4, top + 14, x + 4, top + 14, x, top + 21, rgb(28, 40, 58), { z: 3 }); ui.text(n.s.name, l + 4, top + 1, { color: COL.gold, z: 2 }); }
     const m = this.inside ? P(-51, 4) : P(s.x, s.z), b = 2 + ((this.t >> 3) & 1); g.tile(m[0] - b - 1, m[1] - b - 1, b * 2 + 2, b * 2 + 2, rgb(250, 240, 220), { z: 2 }); g.tile(m[0] - b, m[1] - b, b * 2, b * 2, rgb(220, 40, 24), { z: 1 });
-    T('Grimsjön', 28, 24, { big: true }); T('N', 290, 26, { align: 1 }); g.tile(289, 40, 2, 12, rgb(60, 40, 34), { z: 4 });
+    T('Yngsjön', 28, 24, { big: true }); T('N', 264, 24, { align: 1 }); g.tile(263, 38, 2, 12, rgb(60, 40, 34), { z: 4 });
     g.tile(29, 209, 5, 5, rgb(220, 40, 24), { z: 4 }); T('You', 39, 205); if (n) { g.tile(72, 208, 7, 7, rgb(28, 40, 58), { z: 4 }); T(`Next: ${n.s.name}, ${n.s.when}, ${n.s.use}`, 84, 205); }
   }
 }
@@ -385,17 +396,17 @@ const CREDITS = ['TARN', '', 'A403', 'made this', '', 'Linda', 'as herself', '',
 export class Ending {
   constructor(game, sim) {
     this.game = game; this.sim = sim; this.t = 0; this.at = 0; this.n = 0; this.phase = 0; game.fresh = true; game.snd.play('credits');
-    const e = sim.log.berta; this.pages = [`${e.kg.toFixed(1)} kilos. Older than I am. In the corner of her jaw, rusted thin, sat the first red spoon.`, 'I took it out. She waited, as if she had an appointment.', 'Then I let her go. Both spoons came home.', `Day ${sim.day}. I wrote it on the last page, under his handwriting: "Berta. Evening. You were right about the cliff."`];
+    const e = sim.log.berta; this.pages = [`${e.kg.toFixed(1)} kilos. Older than I am. In the corner of her jaw, rusted thin, sat the first red spoon.`, 'I took it out. She waited, as if she had an appointment.', 'Then I let her go. Both spoons came home.', `Day ${sim.day}. I wrote it on the last page, under his handwriting: "Berta. Evening. You were right about Gropahålet."`];
   }
   step(inp) {
     this.t++; this.game.snd.beds({ lap: 0.12, wind: 0.06 });
     if (this.phase === 0) { const s = this.pages[this.at]; if (this.n < s.length) this.n += inp.hit(PAD.X) ? 999 : 0.8; else if (inp.hit(PAD.X)) { this.at++; this.n = 0; if (this.at >= this.pages.length) { this.phase = 1; this.s0 = this.t; } } } else if ((this.t - this.s0) * 1 > CREDITS.length * 18 * 2 + 420 || inp.hit(PAD.START)) this.game.go(new Title(this.game));
   }
   draw() {
-    const { game: G } = this, ui = G.ui, f = lakeShot(G, this.t, 21 + Math.min(2.6, this.t / 1400), 0);
-    if (this.phase === 0) { let left = Math.floor(this.n); const L = ui.wrap(this.pages[this.at], 252); ui.window(22, 152, 276, 32 + L.length * 14); L.forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 34, 163 + i * 14); left -= l.length + 1; }); if (this.n >= this.pages[this.at].length && (this.t >> 3) & 1) ui.button('x', 289 - ui.buttonWidth('x'), 165 + L.length * 14); } else CREDITS.forEach((l, i) => { const y = 236 + i * 18 - ((this.t - this.s0) >> 1); if (y > -20 && y < 240 && l) ui.text(l, 160, y, { align: 1, big: i === 0 || i === CREDITS.length - 1, color: i === 0 || CREDITS[i - 1] === '' ? COL.gold : COL.text }); });
+    const { game: G } = this, ui = G.ui, f = lakeShot(G, this.t, 19.5 + Math.min(1.6, this.t / 1400), 0);
+    if (this.phase === 0) { let left = Math.floor(this.n); const L = ui.wrap(this.pages[this.at], 252); ui.window(22, 152, 276, 32 + L.length * 14); L.forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 34, 163 + i * 14); left -= l.length + 1; }); if (this.n >= this.pages[this.at].length && (this.t >> 3) & 1) ui.button('x', 289 - ui.buttonWidth('x'), 165 + L.length * 14); } else { ui.plate(58, 0, 204, 240); CREDITS.forEach((l, i) => { const y = 236 + i * 18 - ((this.t - this.s0) >> 1); if (y > -20 && y < 240 && l) ui.text(l, 160, y, { align: 1, big: i === 0 || i === CREDITS.length - 1, color: i === 0 || CREDITS[i - 1] === '' ? COL.gold : COL.text }); }); }
     return f;
   }
 }
 
-export const INTRO_TEXT = ['Grimsjön, June 1998. Grandfather left me the cabin, a boat that leaks, and his logbook.', 'Eight fish live in this lake. He caught seven of them and wrote down how.', 'The eighth page says only this: "Old Berta. She has my red spoon."', 'The will had one line for me. "Fill the book, Linda. Take your time."'];
+export const INTRO_TEXT = ['Yngsjön, September 1998. Grandfather left me the house, a boat that leaks, and his logbook.', 'Eight fish live in this lake. He caught seven of them and wrote down how.', 'The eighth page says only this: "Old Berta. She has my red spoon."', 'The will had one line for me. "Fill the book, Linda. Take your time."'];

@@ -245,7 +245,7 @@ export class Sound {
   nature(hour, rain) {
     if (--this.birdIn <= 0) {
       this.birdIn = 90 + this.rng.int(420);
-      if (hour > 4 && hour < 21 && rain < 0.4) this.fx(this.rng.f() < 0.12 ? 'cuckoo' : this.rng.f() < 0.5 ? 'bird1' : 'bird2', { vol: this.rng.range(0.1, 0.3), pan: this.rng.range(-0.8, 0.8), pitch: this.rng.range(0.85, 1.15) });
+      if (hour > 6 && hour < 19 && rain < 0.4) this.fx(this.rng.f() < 0.5 ? 'bird1' : 'bird2', { vol: this.rng.range(0.1, 0.3), pan: this.rng.range(-0.8, 0.8), pitch: this.rng.range(0.85, 1.15) });
     }
     if (--this.loonIn <= 0) {
       this.loonIn = 1300 + this.rng.int(2200);

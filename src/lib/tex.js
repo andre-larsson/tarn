@@ -12,6 +12,7 @@ export const TEX = {};
 for (const [name, m] of Object.entries(PACK.tex)) {
   TEX[name] = {
     name, w: m.w, h: m.h, u: m.u, v: m.v, clut: m.clut, fogged: m.fog === 1, pal: m.pal, o: m.o, x: m.x, y: m.y,
+    cut: m.cut || null,                         // standing pictures: row, then left and right of the part above and below it
     tp: (m.x >> 6) | (m.y >> 8) << 4,           // texture page attribute, 4 bits per texel
     avg: (m.avg[0] | m.avg[1] << 8 | m.avg[2] << 16) >>> 0,
   };
