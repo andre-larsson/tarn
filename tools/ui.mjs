@@ -13,6 +13,7 @@ import { Game } from '../src/game/game.js';
 import { Play } from '../src/game/play.js';
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import * as S from '../src/game/screens.js';
+import { Feast, FeastPage, feastPages, invitation, unpackFeast } from '../src/game/feast.js';
 import { Sim } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { SPECIES, byId, lengthOf } from '../src/game/species.js';
@@ -20,7 +21,7 @@ import { SPOTS } from '../src/game/cabin-data.js';
 import { TRAP, KEEP } from '../src/game/world.js';
 import { Sheet, writePNG } from './png.mjs';
 
-const cabin = await unpackCabin();
+const cabin = await unpackCabin(), feast = await unpackFeast();
 const LOG = (ids) => Object.fromEntries(ids.map((id, i) => [id, { n: i + 1, kg: byId[id].kg[1], cm: lengthOf(byId[id], byId[id].kg[1]), day: i + 1, hour: 6 + i * 2.3 }]));
 const seven = SPECIES.slice(0, 7).map((s) => s.id);
 
@@ -29,7 +30,7 @@ const list = [];
 const add = (name, make, o = {}) => list.push({ name, make, n: 40, ...o });
 const memory = (o) => { const m = new Map(Object.entries(o || {})); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 const KEYS = process.env.PADS !== '1';
-const console1 = (o = {}) => { const G = new Game({ assets: { cabin, film: o.film || null }, store: memory(), opts: o.opts || {}, seed: 5 }); while (G.snd.loadNext()); G.fadeK = 0; G.device(KEYS); return G; };
+const console1 = (o = {}) => { const G = new Game({ assets: { cabin, feast, film: o.film || null }, store: memory(), opts: o.opts || {}, seed: 5 }); while (G.snd.loadNext()); G.fadeK = 0; G.device(KEYS); return G; };
 const set = (G, s) => { G.screen = s; G.over = []; G.fadeK = 0; G.fadeTo = 0; G.next = null; };
 const lake = (G, id = 'perch', o = {}) => { const s = new Sim(77); s.hour = o.hour ?? PLAN[id].hour; Bot.stand(s, id); if (o.day) s.day = o.day; if (o.log) s.log = LOG(o.log); if (o.red) { s.flags.red = true; s.stock.red = 1; } if (o.lure !== undefined) s.lure = o.lure; const p = new Play(G, s); set(G, p); p.place(); p.hintKey = ''; return [s, p]; };
 const cast = (s, d = 14, deep = 1.2) => { const a = s.yaw * Math.PI / 2048; s.lx = s.x + Math.sin(a) * d; s.lz = s.z + Math.cos(a) * d; s.ly = deep; s.mode = 'water'; s.timer = 1; s.fish = []; s.spawnIn = 1e9; s.twitchT = 9; s.stillT = 0; s.sinceMove = 9; };
@@ -78,7 +79,10 @@ for (let i = 0; i < 15; i++) add(`workshop ${i}`, (G) => { lake(G); const o = ne
 for (const mode of ['arm', 'vram']) add(`workshop, ${mode}`, (G) => { lake(G); const o = new S.Workshop(G); G.overlay(o); o.then = mode; }, { n: 24, mode });
 add('timing bars', (G) => { const [s] = lake(G); freeze(s); G.meter = true; }); add('demo', (G) => { set(G, new S.Demo(G)); }, { n: 24 });
 for (let i = 0; i < 4; i++) add(`ending ${i + 1}`, (G) => { const [m] = lake(G, 'berta', { log: SPECIES.map((x) => x.id) }); const e = new S.Ending(G, m); e.at = i; e.n = 1e4; set(G, e); }, { n: 24 });
-add('credits', (G) => { const [m] = lake(G, 'berta', { log: SPECIES.map((x) => x.id) }); const e = new S.Ending(G, m); e.phase = 1; e.s0 = -330; set(G, e); }, { n: 24 });
+add('credits', (G) => { const [m] = lake(G, 'berta', { log: SPECIES.map((x) => x.id) }); const e = new S.Credits(G, m); e.t = 330; set(G, e); }, { n: 24 });
+const supper = (G, eel) => { const s = new Sim(5); s.log = LOG(SPECIES.map((x) => x.id)); s.flags = { seenCabin: 1, invited: 1 }; s.eel = eel; return s; };
+for (const [n, eel] of [['no eel', null], ['one in the box', EEL], ['let go', { ...EEL, box: 0 }]]) { add(`invitation, ${n}`, (G) => { const c = room(G); c.say(invitation(supper(G, eel))); c.msg.at = n === 'no eel' ? 1 : 2; c.msg.n = 1e4; }, { n: 12 }); add(`lay the table, ${n}`, (G) => { const c = room(G); G.frame(0); G.overlay(new FeastPage(G, supper(G, eel))); c.force = true; }, { n: 12 }); }
+for (const served of [false, true]) feastPages(supper(null, EEL), served).forEach(([pic], i) => add(`feast ${served ? 'with' : 'without'} eel, ${i + 1} ${pic}`, (G) => { const f = new Feast(G, supper(G, EEL), served, () => {}); f.t = 1; f.at = i; f.show(pic); f.k = 1; f.shown = 200; f.n = 1e4; set(G, f); }, { n: 6 }));
 
 const lum = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
 // Runs a state to its last frame, with or without letters, and returns the picture.

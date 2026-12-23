@@ -171,14 +171,14 @@ export class Gfx {
 
   // Part of an 8-bit background that was uploaded at VRAM column `vx`. A texture
   // page reaches 256 texels across, so wide pieces are split at the page edge.
-  backdrop(vx, clut, x, y, w, h, { color = 0x808080, sec = OT.SKY, z = 15 } = {}) {
+  backdrop(vx, clut, x, y, w, h, { color = 0x808080, sec = OT.SKY, z = 15, at: shift = 0 } = {}) {   // `at` moves it sideways on the screen
     while (w > 0) {
       const at = vx + (x >> 1), page = at >> 6, u = ((at - (page << 6)) << 1) + (x & 1), n = Math.min(w, 256 - u);
       if (!this.room(5)) return;
       const R = this.ram, q = this.pp;
       let p = q + 1;
       R[p++] = 0xe1000000 | page | 1 << 7 | (this.t.dither ? 0x200 : 0);
-      R[p++] = (0x64000000 | color) >>> 0; R[p++] = (y << 16 | x) >>> 0; R[p++] = (clut << 16 | y << 8 | u) >>> 0; R[p++] = h << 16 | n;
+      R[p++] = (0x64000000 | color) >>> 0; R[p++] = (y << 16 | ((x + shift) & 0xffff)) >>> 0; R[p++] = (clut << 16 | y << 8 | u) >>> 0; R[p++] = h << 16 | n;
       this.add(sec, z, p - q - 1);
       x += n; w -= n;
     }

@@ -448,7 +448,7 @@ export class Play {
 // What to do next, in two short lines.
 export function goal(s) {
   if (s.trapReady) return ['Next: the eel trap', 'Lift it at Gropahålet'];
-  if (s.log.berta) return s.eel ? null : s.trap ? ['Next: an eel', 'Sleep until morning'] : ['Next: an eel', 'Set the trap at Gropahålet'];
+  if (s.log.berta) return s.flags.feast ? null : ['Next: the ålagille', 'Lay the table in the house'];
   if (s.entries >= 7 && !s.flags.red) return ['Next: the last page', 'Look at the photo in the house'];
   const n = nextPage(s); if (!n) return null;
   return [`Next: ${n.s.name}`, `${n.s.place}${n.now ? '' : ', ' + n.s.when}, ${n.s.use}`];

@@ -4,6 +4,7 @@
 
 import { Game, PAD } from './game/game.js';
 import { unpackCabin } from './game/cabin.js';
+import { unpackFeast } from './game/feast.js';
 import { unpackMovie } from './game/movie.js';
 import { b64 } from './lib/tex.js';
 import { Screen } from './present.js';
@@ -107,8 +108,8 @@ async function power() {
   const b = $('power'); if (b.disabled) return; b.disabled = true; $('state').textContent = 'Reading disc…';
   try { const A = window.AudioContext || window.webkitAudioContext; ctx = new A({ sampleRate: 44100 }); gain = ctx.createGain(); gain.gain.value = 1.15; gain.connect(ctx.destination); ctx.resume().catch(() => {}); } catch { ctx = null; }
   try {
-    const [cabin, movie] = await Promise.all([unpackCabin(), film()]), opts = readOpts();
-    game = new Game({ assets: { cabin, film: movie }, store, opts, seed: Date.now() % 100000, hooks: { rumble, opts: applyOpts } });
+    const [cabin, feast, movie] = await Promise.all([unpackCabin(), unpackFeast(), film()]), opts = readOpts();
+    game = new Game({ assets: { cabin, feast, film: movie }, store, opts, seed: Date.now() % 100000, hooks: { rumble, opts: applyOpts } });
     game.device(!document.body.classList.contains('touch')); screen = new Screen($('tv')); applyOpts(game.opts);
     window.tarn = { game, screen, get audio() { return ctx; } };
     $('cover').hidden = true; document.body.classList.add('running'); $('tv').focus({ preventScroll: true });

@@ -426,19 +426,31 @@ export class Trophy {
 }
 
 // --- The end ----------------------------------------------------------------------------------------------
-const CREDITS = ['TARN', '', 'A403', 'made this', '', 'Linda', 'as herself', '', 'Grandfather', 'in a photograph, 1970', '', 'Old Berta', 'as Old Berta', '', 'Drawn without a depth buffer', 'in two megabytes', 'at thirty pictures a second,', 'most of the time', '', 'All fish were let go', '', '', 'Thank you for playing'], KEPT = 'All fish but the eel were let go';
-export class Ending {
-  constructor(game, sim) {
-    this.game = game; this.sim = sim; this.t = 0; this.at = 0; this.n = 0; this.phase = 0; game.fresh = true; game.snd.play('credits');
+export class Ending {                             // Old Berta's own last page
+  constructor(game, sim, next) {
+    this.game = game; this.sim = sim; this.next = next; this.t = 0; this.at = 0; this.n = 0; game.fresh = true; game.snd.play('credits');
     const e = sim.log.berta; this.pages = [`${e.kg.toFixed(1)} kilos. Older than I am. In the corner of her jaw, rusted thin, sat the first red spoon.`, 'I took it out. She waited, as if she had an appointment.', 'Then I let her go. Both spoons came home.', `Day ${sim.day}. I wrote it on the last page, under his handwriting: "Berta. Evening. You were right about Gropahålet."`];
   }
   step(inp) {
     this.t++; this.game.snd.beds({ lap: 0.12, wind: 0.06 });
-    if (this.phase === 0) { const s = this.pages[this.at]; if (this.n < s.length) this.n += inp.hit(PAD.X) ? 999 : 0.8; else if (inp.hit(PAD.X)) { this.at++; this.n = 0; if (this.at >= this.pages.length) { this.phase = 1; this.s0 = this.t; } } } else if ((this.t - this.s0) * 1 > CREDITS.length * 18 * 2 + 420 || inp.hit(PAD.START)) this.game.go(new Title(this.game));
+    const s = this.pages[this.at]; if (this.n < s.length) this.n += inp.hit(PAD.X) ? 999 : 0.8; else if (inp.hit(PAD.X)) { if (this.at + 1 >= this.pages.length) this.next(); else { this.at++; this.n = 0; } }
   }
   draw() {
     const { game: G } = this, ui = G.ui, f = lakeShot(G, this.t, 19.5 + Math.min(1.6, this.t / 1400), 0);
-    if (this.phase === 0) { let left = Math.floor(this.n); const L = ui.wrap(this.pages[this.at], 252); ui.window(22, 152, 276, 32 + L.length * 14); L.forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 34, 163 + i * 14); left -= l.length + 1; }); if (this.n >= this.pages[this.at].length && (this.t >> 3) & 1) ui.button('x', 289 - ui.buttonWidth('x'), 165 + L.length * 14); } else { ui.plate(58, 0, 204, 240); CREDITS.map((l) => (l === 'All fish were let go' && this.sim.eel && this.sim.eel.box ? KEPT : l)).forEach((l, i) => { const y = 236 + i * 18 - ((this.t - this.s0) >> 1); if (y > -20 && y < 240 && l) ui.text(l, 160, y, { align: 1, big: i === 0 || i === CREDITS.length - 1, color: i === 0 || CREDITS[i - 1] === '' ? COL.gold : COL.text }); }); }
+    let left = Math.floor(this.n); const L = ui.wrap(this.pages[this.at], 252); ui.window(22, 152, 276, 32 + L.length * 14); L.forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 34, 163 + i * 14); left -= l.length + 1; }); if (this.n >= this.pages[this.at].length && (this.t >> 3) & 1) ui.button('x', 289 - ui.buttonWidth('x'), 165 + L.length * 14);
+    return f;
+  }
+}
+
+// The names, over the lake at night.
+const creditsOf = (sim) => ['TARN', '', 'A403', 'made this', '', 'Linda', 'as herself', '', 'Grandfather', 'in a photograph, 1970', '', 'Inga, Nils and the others', 'as the neighbours', '', 'Old Berta', 'as Old Berta', '', 'Drawn without a depth buffer', 'in two megabytes', 'at thirty pictures a second,', 'most of the time', '',
+  sim.flags.feast === 'eel' || (sim.eel && sim.eel.box > 0) ? 'All fish but the eel were let go' : 'All fish were let go', '', 'Eel fishing has been banned', 'in Sweden since 2007, except', 'for a few with a licence.', 'Not many eels are left.', '', '', 'Thank you for playing'];
+export class Credits {
+  constructor(game, sim) { this.game = game; this.t = 0; this.lines = creditsOf(sim); }
+  step(inp) { if (!this.t) { this.game.fresh = true; this.game.snd.play('credits'); } this.t++; this.game.snd.beds({ lap: 0.12, wind: 0.06 }); if (this.t > this.lines.length * 36 + 420 || inp.hit(PAD.START)) this.game.go(new Title(this.game)); }
+  draw() {
+    const { game: G, lines } = this, ui = G.ui, f = lakeShot(G, this.t, 20.6 + Math.min(1.6, this.t / 1400), 0); ui.plate(58, 0, 204, 240);
+    lines.forEach((l, i) => { const y = 236 + i * 18 - (this.t >> 1); if (y > -20 && y < 240 && l) ui.text(l, 160, y, { align: 1, big: i === 0 || i === lines.length - 1, color: i === 0 || lines[i - 1] === '' ? COL.gold : COL.text }); });
     return f;
   }
 }

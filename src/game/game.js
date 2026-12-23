@@ -17,7 +17,8 @@ import { MemoryCard } from './memcard.js';
 import { Sim, PAD } from './sim.js';
 import { Play } from './play.js';
 import { Cabin } from './cabin.js';
-import { Boot, Title, Story, Door, Logbook, Tackle, TrapPage, KeepPage, Bed, Pause, Trophy, Ending, INTRO_TEXT, pageOf } from './screens.js';
+import { Boot, Title, Story, Door, Logbook, Tackle, TrapPage, KeepPage, Bed, Pause, Trophy, Ending, Credits, INTRO_TEXT, pageOf } from './screens.js';
+import { Feast, FeastPage } from './feast.js';
 import * as W from './world.js';
 
 const VBLANK = { ntsc: 564480, pal: 677376 };
@@ -72,7 +73,14 @@ export class Game {
   openKeep() { this.overlay(new KeepPage(this, this.screen)); }
   openBed(cabin) { this.overlay(new Bed(this, cabin)); }
   trophy(play) { this.over.push(new Trophy(this, play)); }
-  ending(sim) { sim.flags.done = true; this.autosave(sim); this.go(new Ending(this, sim)); }
+  // Old Berta, then a morning with a note under the door, and the feast whenever the player is ready.
+  ending(sim) { sim.flags.done = true; this.autosave(sim); this.go(new Ending(this, sim, () => { sim.sleepUntil(9); this.autosave(sim); this.go(new Cabin(this, sim)); })); }
+  openFeast(cabin) { this.overlay(new FeastPage(this, cabin.sim)); }
+  feast(sim, served) {
+    const F = new Feast(this, sim, served, () => this.go(new Credits(this, sim)));
+    if (served) sim.eel.box--; sim.flags.feast = served ? 'eel' : 'fish'; sim.hour = 20; sim.sleepUntil(10);      // the morning after
+    this.autosave(sim); this.go(F);
+  }
   quit() { this.over = []; this.snd.duckTo = 1; this.go(new Title(this)); }
 
   autosave(sim = this.theSim) {

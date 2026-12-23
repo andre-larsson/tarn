@@ -87,6 +87,7 @@ Those marked **W** have a switch in the Graphics workshop.
 - **Painted rooms.** Two still pictures with 256 colours each, path-traced offline (`tools/render/cabin.html`).
 - **Furniture in front of her.** Parts of the picture are drawn again over Linda, at the depth of the furniture (`cabin.js` `draw`).
 - **A living picture.** The fire and the window are 24 palette entries. The window follows the time of day.
+- **Stills that breathe.** The feast is five pictures, 352 pixels wide on a 320-pixel screen. The view drifts across them, and the light of the whole picture flickers a little, which costs three packets. The next picture is loaded beside the one on the screen.
 - **Doors that load.** The next room is uploaded while the door swings open.
 - **Steering through a cut.** With camera steering, a held direction keeps its meaning when the camera changes.
 

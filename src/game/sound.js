@@ -48,6 +48,7 @@ const DEFS = {
   pad: [16000, 261.63, E.pad, true, () => { const n = 28 * 420, c = Math.round((261.63 * n) / 16000); const P = []; for (let h = 1; h < 9; h++) for (const d of [-2, 0, 1]) P.push([c * h + d * (h > 3 ? 2 : 1), 0.6 / h ** 1.35, h * 2.1 + d]); return periodic(n, P); }, 0.6],
   choir: [16000, 261.63, E.pad, true, () => { const n = 28 * 420, c = Math.round((261.63 * n) / 16000); const F = [[620, 90], [1040, 120], [2500, 180]]; const P = []; for (let h = 1; h < 16; h++) { const f = 261.63 * h, g = F.reduce((s, [q, w]) => s + Math.exp(-(((f - q) / (w * 2.4)) ** 2)), 0.06) / h ** 0.4; for (const d of [-1, 0, 2]) P.push([c * h + d, g * (d ? 0.6 : 1), h * 1.7 + d * 2]); } return periodic(n, P); }, 0.6],
   flute: [16000, 523.25, E.flute, true, () => { const n = 28 * 320, c = Math.round((523.25 * n) / 16000); const a = periodic(n, [[c, 1], [c * 2, 0.32, 1], [c * 3, 0.12, 2], [c * 4, 0.03], [c - 3, 0.09], [c + 3, 0.09, 2]]); return mixIn(a, loopNoise(n, (x) => bp(x, 1100, 3, 16000)), 0.22); }, 0.6],
+  accordion: [16000, 261.63, E.flute, true, () => { const n = 28 * 420, c = Math.round((261.63 * n) / 16000); const P = []; for (let h = 1; h < 14; h++) for (const d of [0, 2]) P.push([c * h + d * Math.ceil(h / 2), (h % 2 ? 0.8 : 0.5) / h ** 0.9, h * 1.3 + d]); return periodic(n, P); }, 0.8],
   bass: [11025, 82.41, E.bass, true, () => { const n = 28 * 134, c = Math.round((82.41 * n) / 11025); return periodic(n, [[c, 1], [c * 2, 0.5, 0.4], [c * 3, 0.24, 1], [c * 4, 0.1, 1.6], [c * 5, 0.05]]); }, 0.95],
   reese: [16000, 82.41, E.bass, true, () => { const n = 28 * 700, c = Math.round((82.41 * n) / 16000); const P = []; for (let h = 1; h < 12; h++) for (const d of [-1, 1, 2]) P.push([c * h + d * Math.ceil(h / 3), 0.8 / h ** 1.2, h + d * 2]); return periodic(n, P); }, 0.75],
   bell: [16000, 523.25, E.bell, false, (r) => make(15680, (i) => { const t = i / r, w = TAU * 523.25 * t; return Math.sin(w) * Math.exp(-t * 3) + 0.5 * Math.sin(w * 3.01) * Math.exp(-t * 6) + 0.32 * Math.sin(w * 5.43) * Math.exp(-t * 11); }), 0.7],
@@ -146,6 +147,14 @@ export const SONGS = {
     { drum: true, vol: 0.34, parts: [DRUM('x.....x.....x.....x.....x.....x.....x...........................', 'kick'), DRUM('......x...........x...........x.x.x.x...........................', 'snare')] }] },
   lost: { bpm: 100, div: 4, once: true, loop: 24, tracks: [{ inst: 'epiano', vol: 0.24, notes: 'E4+A4:3 D4+G#4:3 C4+G4:3 B3+F#4:9' }, { inst: 'bass', vol: 0.27, notes: 'A2:3 G#2:3 G2:3 F#2:9' }] },
 };
+// The ålagille: a waltz in C for Nils's accordion, sixteen bars.
+const WALTZ = (list) => list.map(([b, c]) => [`${b}:2 -:4`, `-:2 ${c}:1 -:1 ${c}:1 -:1`]);
+const DANCE = WALTZ([['C3', 'E3+G3+C4'], ['G2', 'E3+G3+C4'], ['G2', 'F3+G3+B3'], ['D3', 'F3+G3+B3'], ['G2', 'F3+G3+B3'], ['B2', 'F3+G3+B3'], ['C3', 'E3+G3+C4'], ['G2', 'E3+G3+C4'], ['F2', 'F3+A3+C4'], ['A2', 'F3+A3+C4'], ['C3', 'E3+G3+C4'], ['A2', 'E3+A3+C4'], ['D3', 'F3+A3+D4'], ['G2', 'F3+G3+B3'], ['C3', 'E3+G3+C4'], ['G2', 'E3+G3+C4']]);
+SONGS.feast = { bpm: 156, div: 2, loop: 192, tracks: [
+  { inst: 'accordion', vol: 0.2, pan: 0.15, notes: `G4:2 E5:2 E5:2 | E5:1 D5:1 C5:2 E5:2 | D5:2 B4:2 G4:2 | D5:4 -:2 | G4:2 D5:2 D5:2 | D5:1 C5:1 B4:2 D5:2 | C5:2 G4:2 E4:2 | C5:4 -:2 | A4:2 C5:2 F5:2 | F5:1 E5:1 D5:2 C5:2 | G4:2 C5:2 E5:2 | E5:2 D5:1 C5:1 A4:2 | D5:2 F5:2 A5:2 | G5:2 F5:1 D5:1 B4:2 | C5:2 E5:2 G5:2 | C5:4 -:2 | ${rest(96)}` },
+  { inst: 'flute', vol: 0.2, pan: -0.2, notes: `${rest(96)} | E5:3 F5:1 G5:2 | G5:2 E5:2 C5:2 | F5:3 E5:1 D5:2 | B4:4 -:2 | D5:3 E5:1 F5:2 | F5:2 D5:2 B4:2 | E5:3 D5:1 C5:2 | G4:4 -:2 | A4:2 C5:2 F5:2 | A5:2 F5:2 C5:2 | G5:3 E5:1 C5:2 | A4:4 C5:2 | F5:2 E5:1 D5:1 A4:2 | B4:2 D5:2 F5:2 | E5:2 D5:2 B4:2 | C5:4 -:2` },
+  { inst: 'pluck', vol: 0.2, pan: -0.1, notes: [...DANCE, ...DANCE].map((d) => d[1]).join(' | ') }, { inst: 'bass', vol: 0.26, notes: [...DANCE, ...DANCE].map((d) => d[0]).join(' | ') },
+] };
 SONGS.credits = { ...SONGS.title };
 
 function parse(tr) {

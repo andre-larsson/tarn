@@ -22,4 +22,5 @@ export const SPOTS = [
   { id: 'bed', x: -2.0, z: 1.1, text: 'Lie down' }, { id: 'photo', x: -0.7, z: 1.95, text: 'Look at the photograph' },
   { id: 'stove', x: -2.2, z: -1.7, text: 'Warm your hands' }, { id: 'window', x: 0.35, z: -1.2, text: 'Look out' },
   { id: 'door', x: 3.0, z: 0, text: 'Go outside' },
+  { id: 'feast', x: 0.1, z: 0.15, text: 'Lay the table', when: (sim) => !!sim.log.berta },      // where the long table will stand
 ];

@@ -13,6 +13,7 @@ import { Angler } from './actor.js';
 import { PAD } from './sim.js';
 import { COL } from './ui.js';
 import { clock } from './play.js';
+import { invitation } from './feast.js';
 
 const M = 128, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrapA = (a) => ((a + 2048) & 4095) - 2048;
@@ -36,6 +37,7 @@ export class Cabin {
     this.load();
     this.msg = null;
     if (sim.entries >= 7 && !sim.flags.red) this.say(['Seven pages filled. Only the last one is empty.', 'The photograph on the wall hangs crooked. It did not do that yesterday.']);
+    else if (sim.log.berta && !sim.flags.invited) { sim.flags.invited = 1; this.say(invitation(sim)); }
     else if (sim.trapReady && !sim.trap.told) { sim.trap.told = 1; this.say('Morning. The trap has been out all night.'); }
     else if (!sim.flags.seenCabin) { sim.flags.seenCabin = 1; this.say(['Tar, coffee, wet wool. It smells the way it did when I was eight.', 'The logbook is on the table by the window. The tackle box is on the workbench.']); }
   }
@@ -76,7 +78,7 @@ export class Cabin {
       const v = this.speed / 30, dx = (rsin(this.yaw) * v) / 4096, dz = (rcos(this.yaw) * v) / 4096;
       if (!this.blocked(this.x + dx, this.z + dz)) { this.x += dx; this.z += dz; } else if (!this.blocked(this.x + dx, this.z)) this.x += dx; else if (!this.blocked(this.x, this.z + dz)) this.z += dz; else this.speed *= 0.5;
       this.near = null; let best = 0.85;
-      for (const p of SPOTS) { const d = Math.hypot(p.x - this.x, p.z - this.z); if (d < best) { best = d; this.near = p; } }
+      for (const p of SPOTS) { if (p.when && !p.when(s)) continue; const d = Math.hypot(p.x - this.x, p.z - this.z); if (d < best) { best = d; this.near = p; } }
       if (inp.hit(PAD.CIR) && this.near) this.use(this.near.id);
       else if (inp.hit(PAD.X) && this.near) this.use(this.near.id);
     }
@@ -98,6 +100,7 @@ export class Cabin {
     if (id === 'log') { this.snd.fx('page'); G.openLogbook(); return; }
     if (id === 'tackle') { s.refill(); this.snd.fx('tick', { vol: 0.6 }); G.openTackle(); return; }
     if (id === 'bed') { G.openBed(this); return; }
+    if (id === 'feast') { G.openFeast(this); return; }
     if (id === 'stove') { this.say(this.night ? 'Still warm. The kettle says it needs another minute. It always does.' : 'Birch burns clean. Grandfather never put anything else in it.'); return; }
     if (id === 'window') { const w = s.weather(), h = s.hour; this.say(`${clock(h)}. ${w.rain > 0.1 ? 'Rain on the lake. The trout will like that.' : h < 5.6 || h > 20.3 ? 'Dark. Something heavy rolls out at Gropahålet.' : h < 8 ? 'Mist on the water. The tench feed now, by the lilies.' : h < 18 ? 'Broad daylight. Perch by the jetty, pike in the reeds.' : 'The light is going. Zander time, out where it is deep.'}`); return; }
     if (id === 'photo') {
