@@ -34,22 +34,22 @@ export const SPECIES = [
     hint: 'Float and worm, anywhere shallow. It nibbles first. Do not strike until the float goes under and stays there.',
   },
   {
-    id: 'bream', place: 'South shore', when: 'evening', use: 'float & worm', spoke: 47, name: 'Bream', sv: 'Braxen', kg: [0.6, 1.6, 4.6], cm: 35, pull: 0.62, speed: 0.9, runs: 0.6, jump: 0,
+    id: 'bream', place: 'South shore', when: 'from 13:00', use: 'float & worm', spoke: 47, name: 'Bream', sv: 'Braxen', kg: [0.6, 1.6, 4.6], cm: 35, pull: 0.62, speed: 0.9, runs: 0.6, jump: 0,
     lures: { worm: 1, jig: 0.08 }, band: [0, 0.15], zone: [0.4, 1], twitch: -1, pause: 0,
-    where: (i, d) => near(i, 47, 9) * (d > 5 ? 1 : 0.3), hour: (h) => Math.max(span(h, 16.5, 1), span(h, 5, 8) * 0.8, 0.12),
-    hint: 'Off the south shore after supper, over mud. Worm. Heavy as a wet coat and about as lively.',
+    where: (i, d) => near(i, 47, 9) * (d > 5 ? 1 : 0.3), hour: (h) => Math.max(span(h, 14, 1), span(h, 5, 9) * 0.8, 0.12),
+    hint: 'Off the south shore, over mud, from the afternoon until late. Worm. Heavy as a wet coat and about as lively.',
   },
   {
-    id: 'tench', place: 'By the lilies', when: 'early morning', use: 'float & worm', spoke: 40, name: 'Tench', sv: 'Sutare', kg: [0.5, 1.4, 3.4], cm: 36, pull: 1.05, speed: 1.2, runs: 1.2, jump: 0,
+    id: 'tench', place: 'By the lilies', when: 'morning, evening', use: 'float & worm', spoke: 40, name: 'Tench', sv: 'Sutare', kg: [0.5, 1.4, 3.4], cm: 36, pull: 1.05, speed: 1.2, runs: 1.2, jump: 0,
     lures: { worm: 1, jig: 0.1 }, band: [0, 0.15], zone: [0.3, 1], twitch: -1, pause: 0,
-    where: (i, d) => near(i, 40, 5.5) * (d < 15 ? 1.6 : 0.3), hour: (h) => Math.max(span(h, 5, 9.5, 2), 0.08),
-    hint: 'By the water lilies, before breakfast. Lay the worm beside the pads and sit still, if you can.',
+    where: (i, d) => near(i, 40, 5.5) * (d < 15 ? 1.6 : d < 27 ? 1.2 : 0.3), hour: (h) => Math.max(span(h, 5, 11.5), span(h, 16, 20.5), 0.08),
+    hint: 'By the water lilies, before noon or towards evening. Lay the worm beside the pads and sit still, if you can.',
   },
   {
-    id: 'trout', place: 'By the river', when: 'morning', use: 'spinner', spoke: 17, name: 'Brown trout', sv: 'Öring', kg: [0.35, 1.1, 4.2], cm: 42, pull: 1.1, speed: 2.4, runs: 1.1, jump: 1,
+    id: 'trout', place: 'By the river', when: 'daytime', use: 'spinner', spoke: 17, name: 'Brown trout', sv: 'Öring', kg: [0.35, 1.1, 4.2], cm: 42, pull: 1.1, speed: 2.4, runs: 1.1, jump: 1,
     lures: { spinner: 1, spoon: 0.8, worm: 0.15, plug: 0.3 }, band: [1.2, 2.1], zone: [0, 0.6], twitch: 0.2, pause: 0, rain: 1.6,
-    where: (i, d) => Math.max(near(i, 17.5, 5), near(i, 8, 4) * 0.4) * (d < 20 ? 1 : 0.4), hour: (h) => Math.max(span(h, 5.5, 11), span(h, 17.5, 20.5) * 0.6, 0.2),
-    hint: 'Where the river comes in, mornings or in rain. Reel fast. When it jumps, lower the rod to it, or say goodbye.',
+    where: (i, d) => Math.max(near(i, 17.5, 5), near(i, 8, 4) * 0.4) * (d < 20 ? 1 : 0.4), hour: (h) => Math.max(span(h, 5.5, 11), span(h, 16.5, 20.5), span(h, 5.5, 20.5) * 0.55, 0.15),
+    hint: 'Where the river comes in. Best early, late, or in rain. Reel fast. When it jumps, lower the rod to it, or say goodbye.',
   },
   {
     id: 'pike', place: 'In the reeds', when: 'daytime', use: 'plug', spoke: 24, name: 'Pike', sv: 'Gädda', kg: [1, 3.1, 11.5], cm: 50, pull: 0.95, speed: 2, runs: 1, jump: 0.45,
@@ -58,10 +58,10 @@ export const SPECIES = [
     hint: 'Stands in the reeds, north-west. Plug or spoon. Reel, stop, reel. It takes when you stop.',
   },
   {
-    id: 'zander', place: 'Deep water', when: 'after dusk', use: 'jig', spoke: 12, name: 'Zander', sv: 'Gös', kg: [0.8, 2.3, 7.8], cm: 48, pull: 0.9, speed: 1.5, runs: 0.9, jump: 0,
+    id: 'zander', place: 'Deep water', when: 'from 16:00', use: 'jig', spoke: 12, name: 'Zander', sv: 'Gös', kg: [0.8, 2.3, 7.8], cm: 48, pull: 0.9, speed: 1.5, runs: 0.9, jump: 0,
     lures: { jig: 1, plug: 0.45, spoon: 0.3 }, band: [0, 0.75], zone: [0.65, 1], twitch: 1, pause: 0.7,
-    where: (i, d, z) => deep(z, 2.6), hour: (h) => Math.max(span(h, 18.7, 4), 0.06),
-    hint: 'Deep water, last light and later. Jig on the bottom: hop, let it fall, hop. It takes on the fall.',
+    where: (i, d, z) => deep(z, 2.6), hour: (h) => Math.max(span(h, 16.8, 5), 0.06),
+    hint: 'Deep water, late afternoon and all night. Jig on the bottom: hop, let it fall, hop. It takes on the fall.',
   },
   {
     id: 'berta', place: 'At Gropahålet', when: 'evening', use: 'red spoon', spoke: 7, name: 'Old Berta', sv: 'Gammelgäddan', kg: [19.4, 19.4, 19.4], cm: 47, pull: 0.82, speed: 1.9, runs: 1.25, jump: 0.5,
@@ -79,10 +79,19 @@ export const PAGES = [...SPECIES, EEL];
 export const byId = Object.fromEntries(PAGES.map((s) => [s.id, s]));
 export const lengthOf = (s, kg) => Math.round(s.cm * Math.cbrt(kg) * (s.id === 'berta' ? 1.02 : 1));
 
-// What to try next: the missing page that fits the hour best.
+// The missing pages, and those of them that can be filled at this hour.
+const BITES = 0.4, bites = (s, h) => s.hour(h % 24) > BITES;
+const missing = (sim) => SPECIES.filter((s) => !sim.log[s.id] && (s.id !== 'berta' || sim.flags.red));
+export const biting = (sim) => missing(sim).filter((s) => bites(s, sim.hour));
+const until = (s, h, on) => { for (let t = 0; t < 24; t += 0.25) if (bites(s, h + t) === on) return t; return 24; };
+
+// What to try next. The perch by the jetty comes first, to learn on. After that the
+// fish that will stop biting soonest, so that those that bite all day are left for noon.
 export function nextPage(sim) {
-  const left = SPECIES.filter((s) => !sim.log[s.id] && (s.id !== 'berta' || sim.flags.red));
+  const now = biting(sim), left = now.length ? now : missing(sim), h = sim.hour;
   if (!left.length) return null;
-  const s = left.reduce((a, b) => (b.hour(sim.hour) > a.hour(sim.hour) + 0.05 ? b : a));
-  return { s, now: s.hour(sim.hour) > 0.4 };
+  const rank = (s) => { if (!now.length) return until(s, h, true); if (s.id === 'perch' && !Object.keys(sim.log).length) return -1; const t = until(s, h, false); return t < 0.5 ? 99 : t; };
+  const s = left.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+  let from = Math.ceil(h * 2) / 2; for (let k = 0; k < 48 && !bites(s, from); k++) from += 0.5;       // when it starts to bite, by the half hour
+  return { s, now: now.length > 0, also: now.filter((q) => q !== s), from: from % 24 };
 }

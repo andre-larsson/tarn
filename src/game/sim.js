@@ -4,7 +4,7 @@
 
 import { rsin, rcos } from '../hw/gte.js';
 import { Rng } from './rng.js';
-import { SPECIES, LURES, byId, lengthOf } from './species.js';
+import { SPECIES, LURES, byId, lengthOf, biting } from './species.js';
 import { weatherAt, nightOf, catchOf } from './night.js';
 import * as W from './world.js';
 
@@ -42,7 +42,7 @@ export class Sim {
     this.lx = 0; this.lz = 0; this.ly = 0; this.lv = 0; this.pace = 0;
     this.fish = []; this.rings = [];
     this.fight = null; this.bite = null; this.caught = null;
-    this.timer = 0; this.spawnIn = 0;
+    this.timer = 0; this.spawnIn = 0; this.known = [];
     this.fishId = 0;
   }
 
@@ -85,10 +85,12 @@ export class Sim {
   // How likely each species is to be here, now, and to look at this lure.
   placeWeights(x, z, lure) {
     const i = W.wedge(x, z), d = -W.shoreDist(x, z), dep = W.depthAt(x, z), rain = this.weather().rain;
+    // All shores meet in the middle, and a good cast lands just past it. There the shore she stands on counts as well.
+    const mid = lure ? clamp((12 - Math.hypot(x, z)) / 6, 0, 1) : 0, home = mid ? W.wedge(this.x, this.z) : i;
     return SPECIES.map((s) => {
       if (s.id === 'berta' && (!this.flags.red || lure !== 'red')) return 0;
       if (lure && !s.lures[lure]) return 0;
-      let w = s.where(i, d, dep) * s.hour(this.hour) * (lure ? s.lures[lure] : 1);
+      let w = Math.max(s.where(i, d, dep), mid && s.where(home, d, dep) * mid) * s.hour(this.hour) * (lure ? s.lures[lure] : 1);
       if (s.rain) w *= 1 + rain * (s.rain - 1);
       return w;
     });
@@ -125,7 +127,7 @@ export class Sim {
       if (this.near === 'cabin') this.emit('enter');
       else if (this.near === 'trap') this.atTrap();
       else if (this.near === 'keep') { this.speed = 0; this.yaw = angTo(W.KEEP.x - this.x, W.KEEP.z - this.z); this.emit('keep'); }
-      else { this.mode = 'sit'; this.timer = 0; this.speed = 0; this.emit('sit'); }
+      else this.sit();
       return;
     }
     if (inp.hit(PAD.X)) {
@@ -138,11 +140,12 @@ export class Sim {
   spot() {
     const D = W.CABIN.door;
     if (dist(this.x, this.z, D[0] + 0.9, D[1]) < 1.7) return 'cabin';
-    if (dist(this.x, this.z, -42.5, 3.4) < 1.5) return 'bench';
+    if (this.bench()) return 'bench';
     if (dist(this.x, this.z, W.TRAP.x, W.TRAP.z) < 2) return 'trap';
     if (this.eel && this.eel.box > 0 && dist(this.x, this.z, W.KEEP.x, W.KEEP.z) < 1.9) return 'keep';
     return null;
   }
+  bench() { return W.BENCHES.find((b) => dist(this.x, this.z, b.x, b.z) < 1.5); }
   waterAhead() {                                // open water somewhere in front?
     for (const r of [8, 12, 16]) if (W.shoreDist(this.x + (rsin(this.yaw) * r) / 4096, this.z + (rcos(this.yaw) * r) / 4096) < -0.8) return true;
     return false;
@@ -155,9 +158,20 @@ export class Sim {
     }
   }
 
+  // --- The bench ---------------------------------------------------------------------
+  // Time runs until she gets up, or until a fish that is still missing begins to bite.
+  sit() {
+    const b = this.bench();
+    this.from = [this.x, this.z]; this.x = b.x; this.z = b.z; this.yaw = b.yaw;
+    this.mode = 'sit'; this.timer = 0; this.speed = 0; this.known = biting(this); this.emit('sit');
+  }
   _sit(inp) {
     this.timer += DT;
-    if (this.timer > 0.5 && inp.down) { this.mode = 'walk'; this.emit('stand'); }
+    const now = biting(this), fresh = now.filter((s) => !this.known.includes(s)); this.known = now;
+    if (!(this.timer > 0.5 && inp.down) && !fresh.length) return;
+    const x = this.x + rsin(this.yaw) * 0.9 / 4096, z = this.z + rcos(this.yaw) * 0.9 / 4096;
+    [this.x, this.z] = this.canStand(x, z) ? [x, z] : this.from;
+    this.mode = 'walk'; this.emit('stand'); if (fresh.length) this.emit('biting', { s: fresh[0] });
   }
 
   // --- The eel trap ----------------------------------------------------------------

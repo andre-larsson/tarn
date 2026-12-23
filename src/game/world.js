@@ -342,6 +342,7 @@ export let BOAT = null;
 export const STAKES = [];
 export let TRAP = null;
 export const KEEP = { x: -31.55, z: JETTY.z1 + 0.7 };       // the middle of the keep box
+export const BENCHES = [];         // { x, z, yaw }: where she sits, and which way she looks
 export const PROPS = [];           // { model, x, y, z, ry, r (cull radius, units), sub }
 const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, model, x: Math.round(x * M), y: Math.round(-y * M), z: Math.round(z * M), ry, sub }; PROPS.push(p); return p; };
 {
@@ -439,8 +440,11 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
   pile.box(0, -0.1, 0, 0.8, 1.1, 2.6, TEX.logs, { skip: 't', cut: 0.6, shade: [140, 126, 112, 60] }); pile.box(-0.12, 1.1, -0.12, 0.92, 1.18, 2.72, TEX.plank, { cut: 0.55, uv: [0, 0, 32, 32], lift: 1 });
   prop('wood pile', pile.done(), -48, ground(-48, 9), 9, 0);
   const bench = new Builder();
-  bench.box(-0.2, 0.38, -0.8, 0.2, 0.46, 0.8, TEX.plank, { cut: 0.8, lift: 1 }); for (const z of [-0.7, 0.55]) bench.box(-0.15, 0, z, 0.15, 0.38, z + 0.15, TEX.plank, { skip: 't' });
-  prop('bench', bench.done(), -42.5, ground(-42.5, 3.4), 3.4, 200);
+  bench.box(-0.2, 0.38, -0.8, 0.2, 0.46, 0.8, TEX.plank, { cut: 0.8, lift: 1 }); for (const z of [-0.7, 0.55]) bench.box(-0.15, -0.12, z, 0.15, 0.38, z + 0.15, TEX.plank, { skip: 't' });
+  // One by the house, and one between every two places to fish. They all face the lake.
+  const plank = bench.done(), seat = (x, z, ry) => { const a = ry * Math.PI / 2048; prop('bench', plank, x, ground(x, z), z, ry); BENCHES.push({ x, z, yaw: Math.round(Math.atan2(Math.cos(a), -Math.sin(a)) * 2048 / Math.PI) & 4095 }); };
+  seat(-42.5, 3.4, 200);
+  for (const [i, d] of [[13, 4.2], [21, 4.2], [44, 4.2]]) { const a = (i / SPOKES) * TWO_PI, r = RADIUS[i] + d; seat(Math.cos(a) * r, Math.sin(a) * r, Math.round(2048 - a * 2048 / Math.PI) & 4095); }
 
   // Stakes for the eel nets, out into the deep water at the mouth.
   for (let k = 0; k < 6; k++) {

@@ -107,14 +107,15 @@ export class Play {
     const s = this.sim, S = this.snd, G = this.game, pan = () => (e.x === undefined ? 0 : clamp(wrapA(Math.round((Math.atan2(e.x - s.x, e.z - s.z) * 2048) / Math.PI) - this.sc.cam.yaw) / 900, -0.8, 0.8));
     switch (e.t) {
       case 'enter': G.door(true); break;
-      case 'sit': S.fx('wood', { vol: 0.5 }); this.say('Time goes by. Any button to get up.', 150); this.sitYaw = 0; break;
+      case 'sit': S.fx('wood', { vol: 0.5 }); this.say(nextPage(s) ? 'Time goes by until something new bites. Any button to get up.' : 'Time goes by. Any button to get up.', 150); this.sitYaw = 0; this.camp = null; break;
+      case 'biting': S.fx('bell', { vol: 0.25, pitch: 1.5 }); this.say(`Now biting: ${e.s.name}. ${e.s.place}, ${e.s.use}.`, 150); break;
       case 'trap': S.fx('wood', { vol: 0.4 }); if (s.trap) this.say(s.hour < DAWN || s.hour > 17 ? 'It is in the water. Sleep, and lift it after dawn.' : 'It is in the water. It needs a night.', 120); else G.openTrap(); break;
       case 'keep': S.fx('wood', { vol: 0.4 }); G.openKeep(); break;
       case 'released': S.fx('plop', { vol: 0.7 }); S.fx('splash', { vol: 0.3, pitch: 0.8 }); this.splash(e.x, e.z, 0.35); this.fx.push({ k: 'eel', x: e.x, z: e.z, yaw: e.yaw, kg: e.kg, t: 0, life: 150 }); G.autosave(); break;
       case 'haul': S.fx('splash', { vol: 0.3 }); this.toastT = 0; break;
       case 'tug': S.fx('drag', { vol: 0.35, pitch: 0.7 }); S.fx('splash', { vol: 0.45, pan: pan() }); this.splash(e.x, e.z, 0.5); this.shake = 4; G.rumble(0.8, 160); break;
       case 'empty': S.fx('splash', { vol: 0.4 }); this.say(e.light > 0.3 ? 'Empty. The moon was out, and they stayed down.' : 'Empty. Not dark enough, and no rain.', 170); G.autosave(); break;
-      case 'stand': this.force = true; this.toastT = 0; break;
+      case 'stand': this.force = true; this.toastT = 0; this.camp = null; break;
       case 'nowater': S.fx('no'); this.say(W.shoreDist(s.x, s.z) > 14 && W.OPEN(W.wedge(s.x, s.z)) ? 'Too shallow here. The fish are in the lake.' : 'Face the water to cast.'); break;
       case 'nolure': S.fx('no'); this.say(`Out of ${s.L.id === 'worm' ? 'worms' : 'those'}. Get more in the house.`); break;
       case 'lure': S.fx('tick', { vol: 0.8 }); this.lureT = 60; break;
@@ -149,7 +150,7 @@ export class Play {
   // An empty cast: say what could be different.
   nothing() {
     const s = this.sim, n = nextPage(s);
-    this.say(n && !n.now ? `No bite. Best time for ${n.s.id === 'berta' ? 'Old Berta' : n.s.name.toLowerCase()}: ${n.s.when}. Sleep in the house to pass time.` : 'No bite. Let it sink deeper, or cast another way.', 130);
+    this.say(n && !n.now ? `No bite. ${n.s.name} will bite from ${clock(n.from)}. Sit on a bench to pass time.` : 'No bite. Let it sink deeper, or cast another way.', 130);
   }
 
   splash(x, z, big) {
@@ -230,7 +231,7 @@ export class Play {
       case 'haul': p = over(2.9, 2.5, 1.7); t = [s.x + (W.TRAP.wx - s.x) * 0.8, 0.45, s.z + (W.TRAP.wz - s.z) * 0.8]; break;
       case 'land': p = over(2.6, 2.5, 1.3); t = [s.x + fx * 1.6, y0 + 0.1, s.z + fz * 1.6]; break;
       case 'caught': { const v = a + 90 + Math.round(Math.sin(s.timer * 0.4) * 240); p = [s.x + sx(v) * 2.7, y0 + 1.5, s.z + cx(v) * 2.7]; t = [s.x + cx(v) * 0.62, y0 + 1.15, s.z - sx(v) * 0.62]; glide = 1; break; }
-      case 'sit': this.sitYaw += 0.4; p = [s.x + 5.5 + Math.sin(this.sitYaw * 0.01) * 1.5, y0 + 2.6, s.z - 5.5]; t = [s.x + 2, y0 + 1.4, s.z + 4]; glide = 0.05; break;
+      case 'sit': { this.sitYaw += 0.4; const o = 2 + Math.sin(this.sitYaw * 0.01) * 0.5; p = over(2.7, 1.75, o); t = [s.x + fx * 5 - rx * 0.6, y0 + 0.75, s.z + fz * 5 - rz * 0.6]; glide = 0.05; break; }        // from behind her shoulder, over the lake
       default: {
         // Behind her shoulder. With the cabin in the way it swings round to the side
         // instead of closing in, or she would vanish under the lens at the door.
@@ -400,14 +401,15 @@ export class Play {
     if (!this.demo && !(this.lureT > 0) && (s.mode === 'charge' || s.mode === 'cast' || s.mode === 'water' || (s.mode === 'bite' && !s.bite.open))) ui.prompts([['s', 'Cancel cast']], 299, 16, 2);
     if (btn.length && !this.demo) ui.prompts(btn, 160, this.game.meter ? 192 : 211);
     if ((s.mode === 'bite' && s.bite.open) || (F && this.jumping(F))) return;                   // nothing else to read now
-    if (this.toastT > 0) ui.note(this.toast, 62, { color: this.toastT < 8 ? COL.dim : COL.text });
-    else if (this.lureT > 0) ui.note(L.note, 62); else if (this.hintKey && this.hintT > 20 && !s.flags['h_' + this.hintKey] && HINTS[this.hintKey] && !this.demo) ui.note(HINTS[this.hintKey], 62, { color: rgb(140, 126, 86) });
+    const top = s.mode === 'walk' ? 80 : 62;                        // on foot the plate with the goals is above it
+    if (this.toastT > 0) ui.note(this.toast, top, { color: this.toastT < 8 ? COL.dim : COL.text });
+    else if (this.lureT > 0) ui.note(L.note, top); else if (this.hintKey && this.hintT > 20 && !s.flags['h_' + this.hintKey] && HINTS[this.hintKey] && !this.demo) ui.note(HINTS[this.hintKey], top, { color: rgb(140, 126, 86) });
   }
 
   // Day and hour, and while walking the page to go for next.
   clock() {
     const { ui, sim: s } = this, w = s.weather(), sky = w.rain > 0.05 ? 'Rain' : w.cloud > 0.4 ? 'Overcast' : '', a = `Day ${s.day}  ${clock(s.hour)}${sky ? '  ' + sky : ''}`, n = s.mode === 'walk' && !this.demo ? goal(s) : null;
-    const l = n ? [a, n[0], n[1]] : [a]; ui.plate(14, 13, Math.max(...l.map((t) => ui.width(t))) + 10, l.length * 13 + 4);
+    const l = n ? [a, ...n] : [a]; ui.plate(14, 13, Math.max(...l.map((t) => ui.width(t))) + 10, l.length * 13 + 4);
     l.forEach((t, i) => ui.text(t, 18, 15 + i * 13, { color: i === 1 ? COL.gold : i ? rgb(118, 122, 126) : COL.text }));
   }
 
@@ -482,13 +484,14 @@ export class Play {
   }
 }
 
-// What to do next, in two short lines.
+// What to do next, in short lines: one fish, how to catch it, and what else is biting.
 export function goal(s) {
   if (s.trapReady) return ['Next: the eel trap', 'Lift it at Gropahålet'];
   if (s.log.berta) return s.flags.feast ? null : ['Next: the ålagille', 'Lay the table in the house'];
   if (s.entries >= 7 && !s.flags.red) return ['Next: the last page', 'Look at the photo in the house'];
   const n = nextPage(s); if (!n) return null;
-  return [`Next: ${n.s.name}`, `${n.s.place}${n.now ? '' : ', ' + n.s.when}, ${n.s.use}`];
+  const names = n.also.slice(0, 2).map((q) => q.name).join(', '), more = n.also.length - 2;
+  return [`Next: ${n.s.name}${n.now ? '' : `, from ${clock(n.from)}`}`, `${n.s.place}, ${n.s.use}`, ...(!n.now ? ['Sit on a bench to pass time'] : names ? [`Also: ${names}${more > 0 ? ` +${more}` : ''}`] : [])];
 }
 
 export { PAD };

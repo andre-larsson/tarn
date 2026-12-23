@@ -19,10 +19,10 @@ import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, Map
 import { Sim, REEL, BENCH, HOUR } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
-import { SPECIES, byId } from '../src/game/species.js';
+import { SPECIES, byId, biting, nextPage } from '../src/game/species.js';
 import { CAMS, SPOTS, SOLID, camFor } from '../src/game/cabin-data.js';
 import { night, catchOf, moonAt, forecast } from '../src/game/night.js';
-import { TRAP, KEEP, CABIN, SOLIDS, NETDRY, inside, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
+import { TRAP, KEEP, BENCHES, CABIN, SOLIDS, NETDRY, inside, solidAt, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
 import { game, measure, PARTS } from './holes.mjs';
 import { run as sorting, VIEWS } from './sort.mjs';
 import { list, look, problems } from './ui.mjs';
@@ -150,7 +150,24 @@ await test('hints: one that is about reeling goes away when the cast is cancelle
   G.frame(PAD.SQ); note = ''; for (let i = 0; i < 40; i++) G.frame(0); assert.equal(sim.mode, 'ready'); assert.equal(note, '');
 });
 await test('bench: an hour goes by in about a second, and any button gets her up', () => {
-  const s = new Sim(1); s.mode = 'sit'; s.timer = 0; s.hour = 10; for (let i = 0; i < 30; i++) s.step(0); assert.ok(Math.abs(s.hour - 10 - BENCH / HOUR) < 0.01 && s.hour > 10.8, `${s.hour}`); s.step(PAD.X); assert.equal(s.mode, 'walk');
+  const s = new Sim(1); s.x = BENCHES[0].x + 1; s.z = BENCHES[0].z; s.hour = 10; s.sit(); for (let i = 0; i < 30; i++) s.step(0); assert.ok(Math.abs(s.hour - 10 - BENCH / HOUR) < 0.01 && s.hour > 10.8, `${s.hour}`); s.step(PAD.X); assert.equal(s.mode, 'walk');
+});
+await test('benches: one near every fishing spot, she sits on it, and gets up when something new bites', () => {
+  assert.equal(BENCHES.length, 4); for (const id of Object.keys(PLAN)) { const s = new Sim(1); Bot.stand(s, id); assert.ok(BENCHES.some((b) => Math.hypot(b.x - s.x, b.z - s.z) < 17), id); }
+  for (const b of BENCHES) {
+    const s = new Sim(1); for (const id of FISH) if (id !== 'zander') s.log[id] = { n: 1 }; s.hour = 11; s.x = b.x - Math.sin(b.yaw * Math.PI / 2048); s.z = b.z - Math.cos(b.yaw * Math.PI / 2048); assert.equal(s.spot(), 'bench'); s.step(PAD.CIR); assert.equal(s.mode, 'sit'); assert.ok(s.x === b.x && s.z === b.z); assert.ok(s.waterAhead(), 'it faces the lake');
+    s.events.length = 0; let t = 0; while (s.mode === 'sit' && t < 900) { s.step(0); t++; } assert.ok(s.hour > 15 && s.hour < 16.1, `up at ${s.hour}`); assert.ok(t < 30 * 7); assert.deepEqual(s.events.map((e) => e.t), ['stand', 'biting']); assert.equal(s.events[1].s.id, 'zander'); assert.ok(solidAt(s.x, s.z) === 0 && s.canStand(s.x, s.z), 'on her feet beside it');
+    s.sit(); for (let i = 0; i < 60; i++) s.step(0); assert.equal(s.mode, 'sit', 'she may stay for longer');
+  }
+});
+await test('a day at the lake: there is nearly always something to catch, and the advice wastes no time', () => {
+  for (let h = 6; h < 24; h += 0.5) assert.ok(biting({ log: {}, flags: {}, hour: h }).length >= (h < 20 ? 3 : 2), `at ${h}`);
+  for (const f of SPECIES.slice(0, 7)) for (let h = 7; h <= 17; h += 0.5) { let w = 0; while (f.hour(h + w) <= 0.4) w += 0.5; assert.ok(w <= (f.id === 'zander' ? 9 : 3.5), `${f.id} at ${h}: ${w} h`); }
+  // A full cast from the place in the book lands where that fish is the likeliest one.
+  for (const [id, h] of [['tench', 9], ['tench', 18], ['bream', 15], ['zander', 17]]) { const s = new Sim(1); Bot.stand(s, id); s.hour = h; for (const r of [22, 26, 30, 34.5].map((q) => q * s.L.cast)) { const a = s.yaw * Math.PI / 2048, w = s.placeWeights(s.x + Math.sin(a) * r, s.z + Math.cos(a) * r, s.L.id); assert.equal(SPECIES[w.indexOf(Math.max(...w))].id, id, `${id} at ${h}, ${r} m`); } }
+  // Seven pages in a row, at different speeds, always going for the one the game suggests.
+  for (const [pace, most] of [[1, 3.5], [1.5, 1], [2, 1], [2.5, 1]]) { let h = 7.2, wait = 0; const sim = { log: {}, flags: {}, get hour() { return h % 24; } }, order = []; for (let n; (n = nextPage(sim));) { if (!n.now) { h += 0.1; wait += 0.1; continue; } order.push(n.s.id); sim.log[n.s.id] = 1; h += pace; } assert.equal(order[0], 'perch'); assert.equal(order.length, 7); assert.ok(wait < most, `${pace} h a page: waits ${wait.toFixed(1)} h, ${order}`); }
+  for (const h of [10.1, 11, 12.4, 13.3]) { const n = nextPage({ log: Object.fromEntries(FISH.filter((f) => f !== 'zander').map((f) => [f, 1])), flags: {}, hour: h }); assert.equal(n.now, false); assert.equal(n.from, 16, 'the same time, whenever she asks'); }
 });
 await test('a first fight: three lessons, each long enough to read, and nothing on top of "Lower the rod"', () => {
   const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); while (G.snd.loadNext()); Bot.stand(sim, 'trout'); const play = new Play(G, sim), ui = G.ui, time = {}; G.go(play, true); for (let i = 0; i < 12; i++) G.frame(0);

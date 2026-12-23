@@ -18,7 +18,7 @@ import { Sim } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { SPECIES, byId, lengthOf } from '../src/game/species.js';
 import { SPOTS } from '../src/game/cabin-data.js';
-import { TRAP, KEEP } from '../src/game/world.js';
+import { TRAP, KEEP, BENCHES } from '../src/game/world.js';
 import { Sheet, writePNG } from './png.mjs';
 
 const cabin = await unpackCabin(), feast = await unpackFeast();
@@ -47,6 +47,10 @@ add('title menu, new', (G) => { title(G); }); add('title menu, saved', (G) => { 
 S.INTRO_TEXT.forEach((t, i) => add(`story ${i + 1}`, (G) => { const s = new S.Story(G, S.INTRO_TEXT, () => {}); s.at = i; s.n = 1e4; set(G, s); }, { n: 60 }));
 for (const hour of [6, 12, 21, 1]) add(`walk ${hour}h`, (G) => { const [s] = lake(G, 'perch', { hour }); freeze(s); });
 add('walk, first hint', (G) => { const [s] = lake(G); s.near = 'cabin'; freeze(s); }, { n: 60 }); add('walk, rain', (G) => { const [s] = lake(G, 'trout', { hour: 13, day: 2 }); s.near = 'bench'; s.speed = 2; freeze(s); });
+BENCHES.forEach((b, i) => add(`bench ${i + 1}`, (G) => { const [s, p] = lake(G, 'perch', { hour: 11 + i * 3 }); s.x = b.x - Math.sin(b.yaw * Math.PI / 2048) * 0.8; s.z = b.z - Math.cos(b.yaw * Math.PI / 2048) * 0.8; s.sit(); p.place(); p.event({ t: 'sit' }); s.events.length = 0; freeze(s); }));
+for (const [n, hour, ids] of [['one left, not yet', 13, SPECIES.slice(0, 6).map((q) => q.id)], ['two left', 17, SPECIES.slice(0, 5).map((q) => q.id)]]) { add(`goals, ${n}`, (G) => { const [s] = lake(G, 'perch', { hour, log: ids }); freeze(s); }); add(`map, ${n}`, (G) => { const [m] = lake(G, 'perch', { hour, log: ids }); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 }); add(`pause, ${n}`, (G) => { const [, p] = lake(G, 'perch', { hour, log: ids }); G.frame(0); G.overlay(new S.Pause(G, p)); }, { n: 12 }); }
+for (const hour of [8, 17]) add(`map, everything at ${hour}`, (G) => { const [m] = lake(G, 'perch', { hour, red: true }); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });
+add('now biting', (G) => { const [s, p] = lake(G, 'perch', { hour: 16, log: SPECIES.slice(0, 6).map((q) => q.id) }); p.event({ t: 'biting', s: byId.zander }); freeze(s); });
 add('lure changed', (G) => { const [s, p] = lake(G); freeze(s); p.lureT = 1e6; }); add('ready', (G) => { const [s] = lake(G); s.mode = 'ready'; freeze(s); }, { n: 60 });
 add('charge', (G) => { const [s] = lake(G); s.mode = 'charge'; s.power = 0.7; freeze(s); }); add('charge, perfect', (G) => { const [s] = lake(G); s.mode = 'charge'; s.power = 0.95; freeze(s); });
 for (const [hour, deep] of [[12, 1.2], [21, 2], [12, 3.5]]) add(`water ${hour}h ${deep} m`, (G) => { const [s, p] = lake(G, 'zander', { hour }); cast(s, 18, deep); s.lv = 1; p.under = true; freeze(s); }, { n: 60 });
