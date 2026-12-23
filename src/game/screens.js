@@ -242,17 +242,18 @@ export class TrapPage {
   }
 }
 
-// The boat: row it, or be taken across. Where she is already is not on the list.
-export class BoatPage {
-  constructor(game, play) {
-    const s = play.sim, cap = (t) => t.replace(/^./, (c) => c.toUpperCase()), go = (f) => () => { game.closeOverlay(); f(); }; this.game = game;
-    this.menu = new Menu([{ label: s.aboard ? 'Keep rowing' : 'Row out', act: go(() => { if (!s.aboard) s.board(); }) }, ...s.places().map((p) => ({ label: cap(p.name), act: go(() => s.cross(p.id)) }))]);
+// Across the lake without rowing there: the picture goes dark, and the console says what consoles said.
+// Nothing moves on it. Two strokes of the oars are heard, and it is some minutes later.
+export class Loading {
+  constructor(game, play, to) { this.game = game; this.play = play; this.to = to; this.t = 0; }
+  step() {
+    const S = this.game.snd, t = ++this.t; if (t === 12 || t === 32) { S.fx('creak', { vol: 0.16, pitch: 0.6 }); S.fx('splash', { vol: 0.2, pitch: 1.2 }); }
+    if (t === 14) this.play.sim.cross(this.to); if (t < 52) return;
+    this.game.closeOverlay(true); this.play.place(); this.play.camp = null; this.play.dark = 1; S.fx('grass', { vol: 0.5 });
   }
-  step(inp) { if (inp.hit(PAD.CIR)) this.game.closeOverlay(); else this.menu.step(inp, this.game.snd); }
   draw() {
-    const { g, ui } = this.game, n = this.menu.list.length, y = 62; ui.window(64, y, 192, 58 + n * 16, { title: 'The boat', solid: true });
-    this.menu.draw(ui, 78, y + 14, 164, { rows: 1, bar: false }); ui.text('Straight across to', 78, y + 36, { color: COL.dim }); for (const k of [0, 7]) g.tri(232 + k, y + 38, 232 + k, y + 46, 238 + k, y + 42, COL.gold, { z: 4 });
-    this.menu.draw(ui, 78, y + 52, 164, { from: 1 });
+    const { g, ui } = this.game; if (this.t < 9) { ui.fade(this.t / 9); return; }
+    g.tile(0, 0, 320, 240, 0, { z: 9 }); ui.text(this.to.name.replace(/^./, (c) => c.toUpperCase()), 24, 186, { big: true, color: COL.text }); ui.text('Loading...', 296, 193, { align: 2, color: COL.dim });
   }
 }
 
@@ -302,11 +303,11 @@ export class Controls {
   constructor(game) { this.game = game; }
   step(inp) { if (inp.any) { this.game.snd.fx('move'); this.game.closeOverlay(); } }
   draw() {
-    const ui = this.game.ui, keys = ui.keys, rows = [[['up', 'down', 'left', 'right'], 'Walk, row, aim, lean', 'Arrows'], ['x', 'Cast, reel, choose', 'X, Space'], ['o', 'Strike, twitch, net, use, back', 'C'], ['s', 'Run, row hard, cancel a cast', 'Z, Shift'], ['t', 'Cycle quests, view of the lure', 'V'], [['L1', 'R1'], 'Change lure', 'Q, E'], ['select', 'Map', 'M'], ['start', 'Pause', 'Enter']];
+    const ui = this.game.ui, keys = ui.keys, rows = [[['up', 'down', 'left', 'right'], 'Walk, row, aim, lean', 'Arrows'], ['x', 'Cast, reel, choose', 'X, Space'], ['o', 'Strike, twitch, net, use, back', 'C'], ['s', 'Run, row hard, cancel a cast', 'Z, Shift'], ['t', 'Cycle quests, view of the lure', 'V'], [['L1', 'R1'], 'Change lure', 'Q, E'], ['R2', 'By the boat: straight across', 'F'], ['select', 'Map', 'M'], ['start', 'Pause', 'Enter']];
     ui.window(16, 24, 288, 178, { title: 'Controls' });
     ui.keys = false;
     rows.forEach(([b, what, key], i) => {
-      const y = 42 + i * 19; let x = 28; for (const q of Array.isArray(b) ? b : [b]) x += ui.button(q, x, y) + 1;
+      const y = 42 + i * 17; let x = 28; for (const q of Array.isArray(b) ? b : [b]) x += ui.button(q, x, y) + 1;
       ui.text(what, 92, y); if (keys) ui.text(key, 292, y, { align: 2, color: COL.gold });
     });
     ui.keys = keys; ui.prompts([['o', 'Close']], 160, 210, 1, true);

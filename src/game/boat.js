@@ -20,12 +20,10 @@ export const settle = (b) => 0.28 * (b.leak === undefined ? DRY : b.leak) ** 1.5
 export const waterline = (b) => 0.11 + settle(b);                                                    // the lake outside, from the keel
 export const inboard = (b) => 0.05 + 0.34 * (b.leak === undefined ? DRY : b.leak);                    // the water inside, from the keel
 
-// Where the boat can take her while the tape runs fast: the point on land where she gets out.
-const shore = (spoke) => { const a = (spoke * Math.PI) / 32, r = W.RADIUS[spoke] + 1.1; return { x: Math.cos(a) * r, z: Math.sin(a) * r }; };
-export const PLACES = [{ id: 'jetty', name: 'the jetty', x: W.MOORING.x, z: -0.8 }, { id: 'river', name: 'the river mouth', ...shore(16) }, { id: 'gropa', name: 'Gropahålet', ...shore(10) }, { id: 'south', name: 'the south shore', ...shore(47) }];
-export const FAST = 8;                           // times as fast as rowing hard
-// The stroke that takes her towards a point: which way to pull, and how hard.
-export function course(b, x, z) { const d = ((Math.round((Math.atan2(x - b.x, z - b.z) * 2048) / Math.PI) - b.yaw + 2048) & 4095) - 2048; return [Math.abs(d) > 50 ? Math.sign(d) : 0, Math.abs(d) < 900 ? 1 : 0]; }
+// The one way to be taken across: between the jetty and Gropahålet. The points on land where she gets out.
+const GROPA = (10 * Math.PI) / 32, OUT = W.RADIUS[10] + 1.1;
+export const PLACES = [{ id: 'jetty', name: 'the jetty', x: W.MOORING.x, z: -0.8 }, { id: 'gropa', name: 'Gropahålet', x: Math.cos(GROPA) * OUT, z: Math.sin(GROPA) * OUT }];
+export const PACE = 3;                           // metres a second, by the clock
 export const moored = () => ({ ...W.MOORING, v: 0, w: 0, ph: 0, l: 0, r: 0, leak: DRY, down: 0 });
 
 // A point in the boat, `along` metres towards the bow and `side` metres to the right.
@@ -115,10 +113,11 @@ export function ashore(b, stand) {
   }
   return best;
 }
-// A place for the boat within reach of that point on land, for whoever cannot be rowed there.
+// Where the boat lies when she has been taken to one of them, and where she stands.
 export function berth(p, stand) {
+  if (p.id === 'jetty') return [moored(), [p.x, p.z]];
   for (let d = 2; d < 6; d += 0.5) for (let k = 0; k < 16; k++) for (let q = 0; q < 8; q++) {
-    const b = { x: p.x + (rsin(k * 256) * d) / 4096, z: p.z + (rcos(k * 256) * d) / 4096, yaw: q * 512 }, at = floats(b.x, b.z, b.yaw) && ashore(b, stand); if (at) return [b, at];
+    const b = { ...moored(), x: p.x + (rsin(k * 256) * d) / 4096, z: p.z + (rcos(k * 256) * d) / 4096, yaw: q * 512 }, at = floats(b.x, b.z, b.yaw) && ashore(b, (x, z) => stand(x, z) && Math.hypot(x - p.x, z - p.z) < 5); if (at) return [b, at];
   }
   return null;
 }

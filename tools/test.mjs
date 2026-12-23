@@ -15,7 +15,7 @@ import { Play, HINTS, advice, goal, others, otherFish } from '../src/game/play.j
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
 import { FeastPage, feastPages, invitation, unpackFeast } from '../src/game/feast.js';
-import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title } from '../src/game/screens.js';
+import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title, Loading } from '../src/game/screens.js';
 import { Sim, REEL, BENCH, HOUR } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
@@ -218,12 +218,12 @@ await test('benches: one near every fishing spot, she sits on it, and gets up wh
 // --- The boat -------------------------------------------------------------------------------
 const steer = (s, x, z, near = 2, most = 30 * 90, hard = true) => { let t = 0; while (Math.hypot(x - s.x, z - s.z) > near && t++ < most) { const d = ((Math.round(Math.atan2(x - s.x, z - s.z) * 2048 / Math.PI) - s.yaw + 2048) & 4095) - 2048; s.step((Math.abs(d) < 900 ? PAD.UP : 0) | (hard ? PAD.SQ : 0) | (Math.abs(d) > 50 ? (d > 0 ? PAD.RIGHT : PAD.LEFT) : 0)); } return t / 30; };
 await test('the boat: she gets in at the jetty, rows to the middle, and lands on any side of the lake', () => {
-  const s = new Sim(4), press = (b) => { s.boat.leak = 0; s.step(0); s.step(b); s.step(0); }; assert.ok(floats(s.boat.x, s.boat.z, s.boat.yaw)); s.x = s.boat.x; s.z = -0.8; s.step(0); assert.equal(s.near, 'boat'); s.events.length = 0; press(PAD.CIR); assert.equal(s.mode, 'walk'); assert.ok(s.events.some((e) => e.t === 'boat'), 'asks where to'); s.board(); assert.equal(s.mode, 'row'); assert.ok(s.aboard);
+  const s = new Sim(4), press = (b) => { s.boat.leak = 0; s.step(0); s.step(b); s.step(0); }; assert.ok(floats(s.boat.x, s.boat.z, s.boat.yaw)); s.x = s.boat.x; s.z = -0.8; s.step(0); assert.equal(s.near, 'boat'); press(PAD.CIR); assert.equal(s.mode, 'row'); assert.ok(s.aboard);
   for (const hard of [false, true]) { const q = new Sim(4); q.board(); const t = steer(q, HEART.x, HEART.z, 2, 2700, hard); assert.ok(t < 24, `straight for the middle takes ${t.toFixed(0)} s`); }
   const out = steer(s, HEART.x, HEART.z); assert.ok(out > 6 && out < 22, `out in ${out.toFixed(0)} s`); assert.ok(offshore(s.x, s.z) > 34); assert.ok(s.events.some((e) => e.t === 'middle')); assert.ok(s.events.filter((e) => e.t === 'stroke').length > 4);
   for (const i of [47, 40, 17, 24, 11, 54]) {
     const a = i / 32 * Math.PI, r = RADIUS[i] - 2.4; steer(s, Math.cos(a) * r, Math.sin(a) * r, 1.4); for (let k = 0; k < 150 && !s.land; k++) steer(s, Math.cos(a) * (r + 3), Math.sin(a) * (r + 3), 1, 1, false); assert.ok(s.land, `no landing at ${i}`);
-    press(PAD.CIR); assert.equal(s.mode, 'walk', `ashore at ${i}`); assert.ok(!s.aboard && s.canStand(s.x, s.z)); assert.equal(s.spot(), 'boat', 'and in again from the same place'); s.board(); assert.equal(s.mode, 'row');
+    press(PAD.CIR); assert.equal(s.mode, 'walk', `ashore at ${i}`); assert.ok(!s.aboard && s.canStand(s.x, s.z)); assert.equal(s.spot(), 'boat', 'and in again from the same place'); press(PAD.CIR); assert.equal(s.mode, 'row');
   }
   assert.ok(floats(s.boat.x, s.boat.z, s.boat.yaw));
 });
@@ -253,10 +253,12 @@ await test('the boat: after a cast, a catch or a lost fish she is back at the oa
   const save = s.toSave(); assert.ok(!('boat' in save) && !('aboard' in save)); const n = new Sim(1, save); assert.deepEqual(n.boat, moored()); assert.ok(!n.aboard); s.aboard = false; s.sleepUntil(6); assert.deepEqual(s.boat, moored());
   assert.ok(ashore(moored(), (a, b) => s.canStand(a, b)), 'she can step out at the jetty');
 });
-await test('straight across: from every shore and from open water she gets to every place in a few seconds, and steps ashore', () => {
-  let n = 0, slow = 0; for (let k = 0; k < 64; k += 3) for (const out of [2.6, 12]) { const a = k * Math.PI / 32, r = RADIUS[k] - out, x = Math.cos(a) * r, z = Math.sin(a) * r, yaw = (k * 1365) & 4095; if (!floats(x, z, yaw)) continue; for (const p of PLACES) { const s = new Sim(2); s.board(); Object.assign(s.boat, { x, z, yaw, leak: 0.97 }); s.x = x; s.z = z; if (!s.places().includes(p)) continue; const h = s.hour; s.cross(p.id); let t = 0; while (s.aboard && t++ < 300) s.step(0); n++; if (t > 150) slow++; assert.equal(s.mode, 'walk', `${k} to ${p.id}`); assert.ok(s.canStand(s.x, s.z) && Math.hypot(s.x - p.x, s.z - p.z) < 6, `${k} to ${p.id}`); assert.equal(s.spot(), 'boat', 'and it lies beside her'); assert.ok(floats(s.boat.x, s.boat.z, s.boat.yaw)); assert.equal(s.boat.leak, DRY); assert.ok(s.hour > h && s.hour < h + 1.3, 'time goes by as if she had rowed'); assert.ok(!s.trip); } }
-  assert.ok(n > 80 && slow / n < 0.05, `${slow} of ${n} slow`);
-  const s = new Sim(2); s.x = s.boat.x; s.z = -0.8; assert.deepEqual(s.places().map((p) => p.id), ['river', 'gropa', 'south'], 'not to where she is'); s.board(); s.boat.x = HEART.x; s.boat.z = HEART.z; s.events.length = 0; s.step(0); s.step(PAD.CIR); assert.ok(s.events.some((e) => e.t === 'boat'), 'also asked out on the water'); assert.equal(s.mode, 'row');
+await test('straight across: one button by the boat, no menu, a loading screen, and the boat goes with her', () => {
+  const G = new Game({ assets: { cabin }, store: memory() }), s = new Sim(3); while (G.snd.loadNext()); s.hour = 12; s.x = s.boat.x; s.z = -0.8; G.go(new Play(G, s), true); G.fadeK = 0; G.fadeTo = 0;
+  const go = (place) => { for (let i = 0; i < 20; i++) G.frame(0); assert.equal(s.across.id, place); const h = s.hour, near = s.near; if (!s.aboard) assert.equal(near, 'boat', `beside it before ${place}`); G.frame(PAD.R2); assert.ok(G.over[0] instanceof Loading); let t = 0; while (G.over.length && t++ < 90) G.frame(t % 3 ? PAD.X : 0); assert.ok(t < 60, 'two seconds'); const p = PLACES.find((q) => q.id === place); assert.equal(s.mode, 'walk'); assert.ok(!s.aboard && s.canStand(s.x, s.z)); assert.ok(Math.hypot(s.x - p.x, s.z - p.z) < 5); assert.ok(floats(s.boat.x, s.boat.z, s.boat.yaw)); assert.equal(s.boat.leak, DRY); assert.equal(s.spot(), 'boat', 'and it lies beside her'); assert.ok(s.hour > h + 0.05 && s.hour < h + 0.9, `${((s.hour - h) * 60).toFixed(0)} minutes`); };
+  go('gropa'); go('jetty'); s.board(); Object.assign(s.boat, { x: HEART.x, z: HEART.z, leak: 0.9 }); s.x = HEART.x; s.z = HEART.z; go('jetty'); s.board(); go('gropa');
+  for (let k = 0; k < 64; k += 5) { const q = new Sim(2), a = k * Math.PI / 32, r = RADIUS[k] - 6; q.board(); Object.assign(q.boat, { x: Math.cos(a) * r, z: Math.sin(a) * r }); q.x = q.boat.x; q.z = q.boat.z; q.cross(); assert.ok(q.canStand(q.x, q.z)); assert.equal(q.spot(), 'boat'); }
+  const w = new Sim(2); w.x = HOME - 45; w.z = 1.6; w.events.length = 0; w.step(0); w.step(PAD.R2); assert.ok(!w.events.some((e) => e.t === 'across'), 'not without the boat'); w.x = w.boat.x; w.z = -0.8; w.step(0); w.step(PAD.CIR); assert.equal(w.mode, 'row', 'and the other button gets in without asking');
 });
 await test('the boat leaks: three fast casts or two slow ones and the way there and back fit in, and it sinks if she stays for longer', () => {
   const dry = () => { const s = new Sim(6); s.hour = 12; s.board(); s.lure = 3; return s; }, quiet = (s) => { s.spawnIn = 99; };

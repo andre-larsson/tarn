@@ -45,7 +45,7 @@ kbd { display: inline-block; font: inherit; font-weight: 700; color: var(--ink);
 .touch #pad { flex: 1; align-content: center; display: grid; grid-template-columns: 1fr 1fr; align-items: center; justify-items: center; gap: 22px 0; width: 100%; max-width: 560px; padding: 24px 14px; touch-action: none; user-select: none; -webkit-user-select: none; }
 .sh { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; width: 100%; }
 [data-b] { display: grid; place-items: center; font-weight: 700; color: var(--ink); background: var(--trim); }
-.sh b { min-width: 74px; height: 44px; border-radius: 5px; }
+.sh b { min-width: 58px; height: 44px; border-radius: 5px; }
 #dpad { position: relative; width: 148px; height: 148px; }
 #dpad i { position: absolute; inset: 0 49px; background: var(--trim); border-radius: 7px; } #dpad i + i { inset: 49px 0; }
 .face { position: relative; width: 158px; height: 158px; }
@@ -60,7 +60,7 @@ kbd { display: inline-block; font: inherit; font-weight: 700; color: var(--ink);
   .touch #help { position: fixed; top: 12px; left: 10px; margin: 0; }
   .touch #set { position: relative; justify-content: center; }
   .touch #pad { position: fixed; inset: 0; max-width: none; align-content: end; padding: 12px 10px 18px; grid-template-columns: 158px 1fr 158px; pointer-events: none; }
-  .touch #pad > * { pointer-events: auto; } .touch #dpad { grid-column: 1; } .touch .face { grid-column: 3; } .touch .sh { align-self: start; pointer-events: none; } .touch .sh b { pointer-events: auto; } .touch .sh [data-b=START] { position: fixed; top: 12px; right: 10px; } .touch .sh [data-b=SELECT] { position: fixed; top: 12px; right: 98px; }
+  .touch #pad > * { pointer-events: auto; } .touch #dpad { grid-column: 1; } .touch .face { grid-column: 3; } .touch .sh { align-self: start; pointer-events: none; } .touch .sh b { pointer-events: auto; } .touch .sh [data-b=START] { position: fixed; top: 12px; right: 10px; } .touch .sh [data-b=SELECT] { position: fixed; top: 12px; right: 78px; } .touch .sh [data-b=R2] { position: fixed; top: 64px; right: 10px; }
 }
 /* The page font has old-style figures: its 1 looks like a small i. */
 .sh b { font-family: system-ui, sans-serif; }

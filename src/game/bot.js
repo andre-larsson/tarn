@@ -16,7 +16,7 @@ export class Bot {
   constructor(rng, skill = 0.7, target = null, style = 'reader') { this.rng = rng; this.skill = skill; this.target = target; this.style = style; this.hold = 0; this.t = 0; this.react = 0; this.phase = 0; }
 
   static stand(sim, id) {                       // puts the angler on the right piece of shore
-    const p = PLAN[id]; sim.aboard = false; sim.trip = null; if (sim.mode === 'row') sim.mode = 'walk';
+    const p = PLAN[id]; sim.aboard = false; if (sim.mode === 'row') sim.mode = 'walk';
     if (p.at === 'boat') { Object.assign(sim.boat, { x: W.HEART.x - 9, z: W.HEART.z, yaw: 1024 }); sim.board(); sim.events.length = 0; } else if (p.at === 'jetty') { sim.x = W.HOME - 26.8; sim.z = 0; sim.yaw = 1024; }
     else {
       const a = (p.at + 0.5) * 64, r = (W.RADIUS[p.at] + W.RADIUS[(p.at + 1) & 63]) / 2 + 0.9;
