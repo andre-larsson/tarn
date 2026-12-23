@@ -62,6 +62,9 @@ for (const [n, hour] of [['now', 17], ['too early', 12]]) add(`the middle, ${n}`
 for (const [n, leak, o] of [['filling', 0.62, {}], ['about to sink', 0.9, { last: true }]]) add(`the boat, ${n}`, (G) => { const [s, p] = afloat(G, { log: six.slice(0, 4) }, { leak }); p.event({ t: 'filling', ...o }); freeze(s); });
 add('the boat, leaks', (G) => { const [s] = afloat(G, { log: six.slice(0, 4) }, { leak: 0.3 }); s.flags.h_row = 1; freeze(s); }, { n: 60 });
 add('lure out, nearly full', (G) => { const [s, p] = afloat(G, {}, { leak: 0.9 }); cast(s, 18, 2); p.event({ t: 'filling', last: true }); freeze(s); });
+add('the boat, where to', (G) => { const [s, p] = lake(G, 'perch', { log: six }); s.x = s.boat.x; s.z = -0.8; p.place(); G.frame(0); G.overlay(new S.BoatPage(G, p)); }, { n: 12 });
+add('the boat, where to, afloat', (G) => { const [, p] = afloat(G, { log: six }); G.frame(0); G.overlay(new S.BoatPage(G, p)); }, { n: 12 });
+add('the boat, across', (G) => { const [s] = afloat(G, { log: six }); s.cross('gropa'); }, { n: 14 });
 add('sunk', (G) => { const [s, p] = lake(G, 'perch', { hour: 17, log: six }); s.x = HOME - 40.5; s.z = 1.6; p.event({ t: 'sunk' }); freeze(s); }, { n: 60 });
 add('fight from the boat', (G) => { const [s] = afloat(G); fight(s, { d: 7 }); freeze(s); }, { n: 60 });
 add('map, boat out', (G) => { const [m] = afloat(G, { log: six }); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });

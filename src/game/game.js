@@ -17,7 +17,7 @@ import { MemoryCard } from './memcard.js';
 import { Sim, PAD } from './sim.js';
 import { Play } from './play.js';
 import { Cabin } from './cabin.js';
-import { Boot, Title, Story, Door, Logbook, Tackle, TrapPage, KeepPage, Bed, Pause, Trophy, Ending, Credits, INTRO_TEXT, pageOf, MapPage } from './screens.js';
+import { Boot, Title, Story, Door, Logbook, Tackle, TrapPage, KeepPage, Bed, Pause, Trophy, Ending, Credits, INTRO_TEXT, pageOf, MapPage, BoatPage } from './screens.js';
 import { Feast, FeastPage } from './feast.js';
 import * as W from './world.js';
 
@@ -70,6 +70,7 @@ export class Game {
   openLogbook() { this.overlay(new Logbook(this, this.screen.sim, pageOf(this.screen.sim))); }
   openTackle() { this.overlay(new Tackle(this, this.screen.sim)); }
   openTrap() { this.overlay(new TrapPage(this, this.screen)); }
+  openBoat() { this.overlay(new BoatPage(this, this.screen)); }
   openKeep() { this.overlay(new KeepPage(this, this.screen)); }
   openBed(cabin) { this.overlay(new Bed(this, cabin)); }
   trophy(play) { this.over.push(new Trophy(this, play)); }

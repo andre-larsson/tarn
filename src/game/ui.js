@@ -142,7 +142,7 @@ export class Menu {
     }
     return null;
   }
-  draw(ui, x, y, w, { step = 16, align = 0, from = 0, rows = 99 } = {}) {
+  draw(ui, x, y, w, { step = 16, align = 0, from = 0, rows = 99, bar = true } = {}) {
     const L = this.list;
     L.slice(from, from + rows).forEach((it, k) => {
       const i = k + from, on = i === this.at, Y = y + k * step, c = it.off ? COL.dim : on ? COL.text : rgb(108, 112, 118), tone = on ? COL.gold : rgb(108, 102, 84);
@@ -154,6 +154,6 @@ export class Menu {
       if (it.of) { l = r - it.of * 5; for (let q = 0; q < it.of; q++) ui.g.tile(l + q * 5, Y + 2, 4, 8, q < it.value ? tone : rgb(34, 40, 50), { z: 4 }); } else { ui.text(String(it.value), r, Y, { color: tone, align: 2 }); l = r - ui.width(String(it.value)); }
       if (it.turn && on) { ui.g.sprite(TEX.b_left, l - 16, Y, { z: 4 }); ui.g.sprite(TEX.b_right, x + w - 13, Y, { z: 4 }); }
     });
-    if (L.length > rows) { const h = rows * step - 4, n = Math.max(8, h * rows / L.length | 0), Y = y + (h - n) * from / (L.length - rows) | 0; ui.g.tile(x + w + 7, y, 2, h, rgb(34, 40, 50), { z: 5 }); ui.g.tile(x + w + 7, Y, 2, n, COL.gold, { z: 4 }); }
+    if (bar && L.length > rows) { const h = rows * step - 4, n = Math.max(8, h * rows / L.length | 0), Y = y + (h - n) * from / (L.length - rows) | 0; ui.g.tile(x + w + 7, y, 2, h, rgb(34, 40, 50), { z: 5 }); ui.g.tile(x + w + 7, Y, 2, n, COL.gold, { z: 4 }); }
   }
 }

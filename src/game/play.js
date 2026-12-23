@@ -32,7 +32,7 @@ export const HINTS = {
   map: 'Press {select} to open the map.',
   walk: 'Walk with {up} {left} {right}. Go out on the jetty and face the water.', face: 'Good spot. Press {x} to get the rod ready.',
   ready: 'Hold {x}. Let go near the white line.', water: 'Hold {x} to reel in. Watch for a fish behind the lure.',
-  boat: 'Press {o} to get into the boat. It takes you out to the middle of the lake.',
+  boat: 'Press {o} to take the boat. Row out yourself, or be across the lake in a moment.',
   row: 'Row with {up} {left} {right}. Press {x} to stop and cast.', shore: 'Press {o} to go ashore. The boat waits for you here.',
   leak: 'The boat leaks. Go ashore to empty it before the bar is full, or it sinks.',
   worm: 'Wait. Small dips are only nibbles. When the float goes under, strike with {o}.',
@@ -105,7 +105,7 @@ export class Play {
   teach() {
     const s = this.sim, m = s.mode;
     const chased = m === 'water' && s.fish.some((f) => f.st === 'follow');
-    const k = m === 'row' ? (s.near === 'shore' && s.timer > 4 ? 'shore' : s.flags.h_row ? 'leak' : 'row') : m === 'walk' && s.near === 'boat' && !s.flags.h_boat && s.catches ? 'boat' : m === 'walk' && s.catches && !s.flags.h_map && !s.waterAhead() ? 'map' : m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased && s.L.id !== 'worm' ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : s.flags.h_water ? 'tap' : 'water') : m === 'fight' ? LESSONS.find((q) => !s.flags['h_' + q]) || '' : m === 'bite' && !s.bite.open ? 'worm' : '';
+    const k = s.trip ? '' : m === 'row' ? (s.near === 'shore' && s.timer > 4 ? 'shore' : s.flags.h_row ? 'leak' : 'row') : m === 'walk' && s.near === 'boat' && !s.flags.h_boat && s.catches ? 'boat' : m === 'walk' && s.catches && !s.flags.h_map && !s.waterAhead() ? 'map' : m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased && s.L.id !== 'worm' ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : s.flags.h_water ? 'tap' : 'water') : m === 'fight' ? LESSONS.find((q) => !s.flags['h_' + q]) || '' : m === 'bite' && !s.bite.open ? 'worm' : '';
     if (k !== this.hintKey) { this.learned(this.hintKey); this.hintKey = ''; }       // what it was about is over
     if (k) this.hint(k);
     if ((m === 'fight' || k === 'tap' || k === 'row' || k === 'leak' || k === 'map') && this.hintT > LESSON) this.learned(k);
@@ -119,6 +119,8 @@ export class Play {
     switch (e.t) {
       case 'enter': G.door(true); break;
       case 'sit': S.fx('wood', { vol: 0.5 }); this.say(nextPage(s) ? 'Time goes by until something new bites. Any button to get up.' : 'Time goes by. Any button to get up.', 150); this.sitYaw = 0; this.camp = null; break;
+      case 'boat': S.fx('wood', { vol: 0.4 }); G.openBoat(); break;
+      case 'trip': S.fx('whoosh', { vol: 0.5, pitch: 1.4 }); S.fx('tick', { vol: 0.8, pitch: 0.6 }); this.toastT = 0; break;
       case 'board': S.fx('wood', { vol: 0.6, pitch: 0.8 }); S.fx('slosh', { vol: 0.5 }); S.fx('splash', { vol: 0.2, pitch: 0.8 }); this.toastT = 0; this.camp = null; this.ring(s.x, s.z, 150); break;
       case 'ashore': S.fx('wood', { vol: 0.5, pitch: 0.9 }); S.fx(W.onJetty(s.x, s.z) ? 'wood' : 'grass', { vol: 0.5 }); this.toastT = 0; this.camp = null; this.ring(s.boat.x, s.boat.z, 150); if (e.full) { S.fx('splash', { vol: 0.6, pitch: 0.7 }); S.fx('slosh', { vol: 0.6 }); this.say('You tip the water out of the boat.', 90); } break;
       case 'filling': S.fx('slosh', { vol: 0.8, pitch: 0.7 }); S.fx('no', { vol: e.last ? 0.6 : 0.3 }); if (e.last) { this.shake = 5; G.rumble(0.7, 300); } this.say(e.last ? 'It is about to sink! Go ashore!' : 'The boat is filling up. Go ashore to empty it.', 130); break;
@@ -273,7 +275,8 @@ export class Play {
 
   sounds() {
     const s = this.sim, S = this.snd, F = s.fight, w = s.weather(), h = s.hour, near = clamp(1 - W.shoreDist(s.x, s.z) / 14, 0.15, 1);
-    const reel = this.wind ? [this.wind * 0.25 + (this.isUnder ? 0.32 : F ? 0.65 : 0.45), 0.5 + this.wind * 0.75] : 0;
+    // On the way across the tape whirs instead.
+    const reel = s.trip ? [0.3, 1.9] : this.wind ? [this.wind * 0.25 + (this.isUnder ? 0.32 : F ? 0.65 : 0.45), 0.5 + this.wind * 0.75] : 0;
     if (this.isUnder) S.beds({ under: 0.5, reel });
     else { const b = { lap: 0.15 * near, wind: 0.07 + w.cloud * 0.06, reel }; if (w.rain > 0) b.rain = 0.32 * w.rain; if (h > 20.5 || h < 3.6) b.cricket = 0.1; if (W.stream && Math.abs(W.wedge(s.x, s.z) - 18) < 9) b.rain = Math.max(b.rain || 0, 0.12); S.beds(b); }
     // Line running out: while the fish runs, and for a moment when it is hooked. It is a loop, so somebody has to stop it.
@@ -305,7 +308,7 @@ export class Play {
     // The shallowest water within half a metre: how deep the lens can go on a slope.
     const lakeRoom = (x, z) => { let d = lakeDepth(x, z); for (let i = 0; i < 8; i++) d = Math.min(d, lakeDepth(x + rcos(i * 512) / 8192, z + rsin(i * 512) / 8192)); return d; };
     switch (s.mode) {
-      case 'row': p = over(5.3, 2.75, 0.5); p[1] = Math.max(p[1], W.ground(p[0], p[2]) + 1.5); t = [s.x + fx * 3.2, 0.75, s.z + fz * 3.2]; glide = 0.1; if (this.game.lookBack) { p = over(-4.6, 2, 0.4); t = [s.x, 0.9, s.z]; } break;
+      case 'row': p = over(5.3, 2.75, 0.5); p[1] = Math.max(p[1], W.ground(p[0], p[2]) + 1.5); t = [s.x + fx * 3.2, 0.75, s.z + fz * 3.2]; glide = s.trip ? 0.35 : 0.1; if (this.game.lookBack) { p = over(-4.6, 2, 0.4); t = [s.x, 0.9, s.z]; } break;
       case 'sink': p = [s.x - fx * 4.8 + rx * 1.1, 2.4, s.z - fz * 4.8 + rz * 1.1]; t = [s.x, 0.35, s.z]; glide = 0.08; break;
       case 'ready': case 'charge': p = over(3, 2.25, 0.85); t = [s.x + fx * 8, y0 + 0.75, s.z + fz * 8]; break;
       case 'cast': p = over(3, 2.25, 0.85); t = [s.lx, Math.max(0.2, -s.ly * 0.6), s.lz]; glide = 0.22; break;
@@ -375,7 +378,7 @@ export class Play {
       e.dirs.splice(0, 3, dx / d * 3700 | 0, -1700, dz / d * 3700 | 0); for (let i = 0; i < 3; i++) e.cols[i] = (70 + e.cols[i] * 0.55) * k;
     }
     // Reeds step aside between the lens and whatever the player is looking at.
-    sc.boat = Object.assign(this.hull || (this.hull = {}), s.boat, { rowing: s.mode === 'row', surge: s.mode === 'row' ? Math.round((s.boat.v - (this.lastV || 0)) * 160) : 0 }); this.lastV = s.boat.v;
+    sc.boat = Object.assign(this.hull || (this.hull = {}), s.boat, { rowing: s.mode === 'row', surge: s.mode === 'row' ? clamp(Math.round((s.boat.v - (this.lastV || 0)) * 160), -70, 70) : 0 }); this.lastV = s.boat.v;
     if (s.mode === 'row') m.oars = [1, -1].map((k) => { const [q, up, side] = oar(s.boat, -k).hand, [x, z] = inBoat(s.boat, q, side); return [x * M, 14 + sc.bob - up * M, z * M]; });
     sc.clearing = s.mode === 'walk' || s.mode === 'sit' ? null : s.mode === 'row' ? [sc.cam.x, sc.cam.z, s.x * M, s.z * M, s.x * M, s.z * M] : [sc.cam.x, sc.cam.z, s.mode === 'caught' ? s.x * M : s.lx * M, s.mode === 'caught' ? s.z * M : s.lz * M, s.x * M, s.z * M];
     sc.setEnv(e, this.force || s.mode === 'sit'); this.force = false; sc.aside = s.haul && s.haul.part !== 'rope' ? Math.min(1, (sc.aside || 0) + 0.12) : s.haul ? Math.max(0, (sc.aside || 0) - 0.12) : 0; sc.tug = s.haul && left(s.haul) ? (s.haul.part !== 'rope' ? 0.2 : s.haul.st === 'tug' ? 1 : s.haul.st === 'warn' ? 0.45 : 0.08) : 0; sc.trap = s.trap ? (s.haul ? s.haul.k : 0) : s.mode === 'caught' ? -2 : -1;      // -2: out of the picture, behind the catch
@@ -511,8 +514,9 @@ export class Play {
     switch (s.mode) {
       case 'walk': if (s.waterAhead()) btn.push(['x', 'Cast']); if (s.near) btn.push(['o', s.near === 'cabin' ? 'Go in' : s.near === 'trap' ? (s.trapReady ? 'Lift the trap' : 'Eel trap') : s.near === 'keep' ? 'Keep box' : s.near === 'boat' ? 'Take the boat' : 'Sit down']); if (Math.abs(s.speed) > 0.3 && s.speed < 4) btn.push(['s', 'Run']); break;
       case 'row': {
+        if (s.trip) { this.tape(s.trip); break; }
         const t = `${W.depthAt(s.x, s.z).toFixed(1)} m deep`; ui.plate(14, 190, ui.width(t) + 10, 15); ui.text(t, 18, 191, { color: grey1 });
-        btn.push(['x', 'Cast']); if (s.near) btn.push(['o', 'Go ashore']); btn.push(['s', 'Row hard']); break;
+        btn.push(['x', 'Cast']); btn.push(['o', s.near ? 'Go ashore' : 'Cross'], ['s', 'Row hard']); break;
       }
       case 'ready': btn.push(['x', 'Hold to cast'], [['left', 'right'], 'Aim'], ['o', 'Back']); break;
       case 'charge': {
@@ -558,6 +562,13 @@ export class Play {
     ui.button('L1', m - 19 - a, 17); ui.button('R1', m + 19, 17);
     if (L.id === 'worm') g.tile(m - 6, 21, 12, 5, rgb(196, 112, 96), { z: 4 }); else g.sprite(TEX.lures, m - 16, 15, { u: uv[0], v: uv[1], w: 32, h: 16, z: 4 });
     ui.text(name, 302, 32, { align: 2, color: COL.gold });
+  }
+
+  // Fast forward: two arrows, where she is going, and the noise a tape has when it runs.
+  tape(T) {
+    const { g, ui, sim: s } = this, n = (i) => (Math.imul(s.ticks * 3 + i * 7 + 1, 2654435761) >>> 8) & 255, t = `To ${T.to.name}`, w = ui.width(t) + 44, x = 160 - (w >> 1);
+    for (let i = 0; i < 5; i++) { const y = (n(i) + s.ticks * 11) % 240, v = 26 + (n(i + 9) >> 3); g.tile(0, y, 320, 1 + (n(i + 5) & 3), rgb(v, v, v), { semi: 2, z: 7 }); g.tile(n(i + 2), y, 20 + (n(i + 3) >> 2), 1, rgb(150, 150, 150), { semi: 2, z: 7 }); }
+    ui.plate(x, 206, w, 18); if ((s.ticks >> 2) % 3) for (const k of [0, 11]) g.tri(x + 8 + k, 209, x + 8 + k, 221, x + 18 + k, 215, rgb(230, 190, 90), { z: 3 }); ui.text(t, x + 36, 208);
   }
 
   // Her reel, always in the same place: under water it is all there is to see of her.

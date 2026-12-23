@@ -242,6 +242,20 @@ export class TrapPage {
   }
 }
 
+// The boat: row it, or be taken across. Where she is already is not on the list.
+export class BoatPage {
+  constructor(game, play) {
+    const s = play.sim, cap = (t) => t.replace(/^./, (c) => c.toUpperCase()), go = (f) => () => { game.closeOverlay(); f(); }; this.game = game;
+    this.menu = new Menu([{ label: s.aboard ? 'Keep rowing' : 'Row out', act: go(() => { if (!s.aboard) s.board(); }) }, ...s.places().map((p) => ({ label: cap(p.name), act: go(() => s.cross(p.id)) }))]);
+  }
+  step(inp) { if (inp.hit(PAD.CIR)) this.game.closeOverlay(); else this.menu.step(inp, this.game.snd); }
+  draw() {
+    const { g, ui } = this.game, n = this.menu.list.length, y = 62; ui.window(64, y, 192, 58 + n * 16, { title: 'The boat', solid: true });
+    this.menu.draw(ui, 78, y + 14, 164, { rows: 1, bar: false }); ui.text('Straight across to', 78, y + 36, { color: COL.dim }); for (const k of [0, 7]) g.tri(232 + k, y + 38, 232 + k, y + 46, 238 + k, y + 42, COL.gold, { z: 4 });
+    this.menu.draw(ui, 78, y + 52, 164, { from: 1 });
+  }
+}
+
 // The keep box by the jetty. An eel can stay there, or go.
 export class KeepPage {
   constructor(game, play) {

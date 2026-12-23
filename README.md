@@ -14,7 +14,7 @@ Address: https://a403.space/tarn/
 |---|---|---|---|
 | D-pad, stick | Arrows, WASD | Walk or row, and turn | Aim, lean the rod, up lowers it |
 | ✕ | X, Space, K | Take out the rod | Hold to cast. Hold to reel fast, tap to reel slowly |
-| ○ | C, L | Use, sit down, get in and out of the boat | Twitch, strike when the rings meet, net |
+| ○ | C, L | Use, sit down, the boat: row out or straight across | Twitch, strike when the rings meet, net |
 | □ | Z, Shift, J | Run, row hard | Cancel the cast |
 | △ | V, I | Cycle active quests: which fish, where, when, bait | Change view |
 | L1, R1 | Q, E | Change lure | |

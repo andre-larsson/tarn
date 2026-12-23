@@ -8,7 +8,7 @@ import * as EEL from './eel.js';
 import { SPECIES, LURES, byId, lengthOf, bodyOf, biting } from './species.js';
 import { weatherAt, nightOf, catchOf } from './night.js';
 import * as W from './world.js';
-import { moored, row, rest, ashore, hullDist, REACH, FILLS, DRY, WARN, settle } from './boat.js';
+import { moored, row, rest, ashore, hullDist, REACH, FILLS, DRY, WARN, settle, PLACES, FAST, course, berth } from './boat.js';
 
 export const DT = 1 / 30;
 export const PAD = { SELECT: 1, START: 8, UP: 16, RIGHT: 32, DOWN: 64, LEFT: 128, L2: 256, R2: 512, L1: 1024, R1: 2048, TRI: 4096, CIR: 8192, X: 16384, SQ: 32768 };
@@ -17,6 +17,8 @@ export const BENCH = 40;                        // how much faster time goes by 
 export const REEL = 1.4;                        // metres of line per second with the button held
 export const TIRED = 0.45, SLACK = 14, TIGHT = 70, RED = 88;     // strength under which it can be netted; pull on the line, of 100
 export const PERFECT = 0.1, GOOD = 0.3;           // seconds from the moment the two rings meet, for a strike
+const ROUND = 8;                                // seconds of rowing to get clear of what is in the way
+const LOST = 45;                                // and after which she is there anyway: only from the corner behind the net
 export const SINKS = 3;                          // seconds from the last of it above the water until she stands on the shore
 const WET = 0.1;                                // metres of water over the middle of a fish, at the least
 const TIP = 1.2;                                // metres from the angler to the rod tip
@@ -42,7 +44,7 @@ export class Sim {
     this.catches = 0; this.casts = 0;
     if (save) Object.assign(this, JSON.parse(JSON.stringify(save)));
     if (this.eel && this.eel.box === undefined) Object.assign(this.eel, { box: this.eel.n, free: 0 });      // saved before she could let it go
-    this.boat = moored(); this.aboard = false; this.land = null;       // not in the save: in the morning it lies by the jetty again
+    this.boat = moored(); this.aboard = false; this.trip = null; this.land = null;       // not in the save: in the morning it lies by the jetty again
     this.prev = 0; this.events = [];
     this.power = 0; this.aim = 0;
     this.lx = 0; this.lz = 0; this.ly = 0; this.lv = 0; this.pace = 0;
@@ -137,7 +139,7 @@ export class Sim {
     if (inp.hit(PAD.L1)) this.nextLure(-1);
     if (inp.hit(PAD.CIR) && this.near) {
       if (this.near === 'cabin') this.emit('enter');
-      else if (this.near === 'boat') this.board();
+      else if (this.near === 'boat') { this.speed = 0; this.emit('boat'); }
       else if (this.near === 'trap') this.atTrap();
       else if (this.near === 'keep') { this.speed = 0; this.yaw = angTo(W.KEEP.x - this.x, W.KEEP.z - this.z); this.emit('keep'); }
       else this.sit();
@@ -194,7 +196,7 @@ export class Sim {
     WARN.forEach((k, i) => { if (was < k && b.leak >= k) this.emit('filling', { last: i === WARN.length - 1 }); });
     if (b.leak >= 1) { this.mode = 'sink'; this.timer = 0; this.fish = []; this.bite = null; this.near = this.land = null; this.yaw = b.yaw; this.emit('sink'); }
   }
-  get leaking() { return this.aboard && ['row', 'ready', 'charge', 'cast', 'water'].includes(this.mode); }
+  get leaking() { return this.aboard && !this.trip && ['row', 'ready', 'charge', 'cast', 'water'].includes(this.mode); }
   // Down it goes. She swims ashore, to where she began on the first day, and nothing is lost but the way out.
   _sink() {
     this.timer += DT; this.boat.down = 0.5 * Math.max(0, this.timer - 0.3) ** 1.6;
@@ -203,7 +205,32 @@ export class Sim {
   }
   // She does not step out where the button would then mean something else than the boat.
   clearOf(x, z) { return dist(x, z, W.TRAP.x, W.TRAP.z) > 2 && !(this.eel && this.eel.box > 0 && dist(x, z, W.KEEP.x, W.KEEP.z) < 1.9) && !W.BENCHES.some((b) => dist(x, z, b.x, b.z) < 1.5); }
+  goAshore() {
+    const b = this.boat, [x, z] = this.land, full = b.leak > 0.25; this.yaw = angTo(x - b.x, z - b.z); this.x = x; this.z = z;
+    this.aboard = false; this.near = null; this.mode = 'walk'; this.speed = 0; Object.assign(b, { v: 0, w: 0, ph: 0, l: 0, r: 0, leak: Math.min(b.leak, DRY) }); this.emit('ashore', { full });
+  }
+  // Straight across, with the tape running fast: the same boat and the same strokes, only many of them in every tick.
+  // The clock runs as fast as she does, and no water comes in on the way.
+  places() { return PLACES.filter((p) => dist(this.x, this.z, p.x, p.z) > 14); }
+  cross(id) { if (!this.aboard) this.board(); this.trip = { to: PLACES.find((p) => p.id === id), t: 0, still: 0, round: 0 }; this.timer = 0; this.near = this.land = null; this.emit('trip'); }
+  _trip() {
+    const b = this.boat, T = this.trip, n = Math.min(FAST, 1 + Math.floor(this.timer * 14)); this.timer += DT; this.hour += ((n - 1) * DT) / HOUR;
+    for (let i = 0; i < n && this.trip; i++) {
+      // Against a net or a jetty she backs off, makes for the middle of the lake for a while, and tries again from there.
+      T.round -= DT; const to = T.round > 0 ? W.HEART : T.to, [x, y] = T.round > ROUND - 1.8 ? [0, -1] : course(b, to.x, to.z);
+      T.t += DT; T.still = y > 0 && b.v < 0.5 ? T.still + DT : 0; if (T.still > 1.5) { T.still = 0; T.round = ROUND; }
+      for (const t of row(b, x, y, true)) if (this.ticks % 4 === 0 && t !== 'bump') this.emit(t, { hard: true });
+      const late = T.t > LOST; if (!late && (i & 1 || dist(b.x, b.z, T.to.x, T.to.z) > 9)) continue;
+      const good = (x, z) => this.canStand(x, z) && this.clearOf(x, z) && dist(x, z, T.to.x, T.to.z) < 6; let at = ashore(b, good); if (!at && !late) continue;
+      if (!at) { const q = berth(T.to, good); Object.assign(b, q[0]); at = q[1]; }
+      this.trip = null; this.land = at; if (T.to.id === 'jetty') { Object.assign(b, moored(), { leak: b.leak }); this.land = [b.x, -0.8]; }
+      this.goAshore(); this.yaw = angTo(-this.x, -this.z); if (T.to.id === 'jetty') this.yaw = 1024;       // with the lake in front of her
+    }
+    if (this.trip) { this.x = b.x; this.z = b.z; this.yaw = b.yaw; }
+  }
+
   _row(inp) {
+    if (this.trip) { this._trip(); return; }
     const b = this.boat; this.timer += DT;
     for (const t of row(b, clamp(inp.x, -1, 1), clamp(inp.y, -1, 1), inp.has(PAD.SQ))) this.emit(t, { hard: inp.has(PAD.SQ) });
     this.x = b.x; this.z = b.z; this.yaw = b.yaw;
@@ -213,10 +240,7 @@ export class Sim {
     const mid = W.offshore(b.x, b.z); if (mid > 30 && !this.out) { this.out = true; this.emit('middle'); } else if (mid < 24) this.out = false;
     if (inp.hit(PAD.R1)) this.nextLure(1);
     if (inp.hit(PAD.L1)) this.nextLure(-1);
-    if (inp.hit(PAD.CIR) && this.land) {
-      const [x, z] = this.land; this.yaw = angTo(x - b.x, z - b.z); this.x = x; this.z = z;
-      const full = b.leak > 0.25; this.aboard = false; this.near = null; this.mode = 'walk'; this.speed = 0; Object.assign(b, { v: 0, w: 0, ph: 0, l: 0, r: 0, leak: Math.min(b.leak, DRY) }); this.emit('ashore', { full }); return;
-    }
+    if (inp.hit(PAD.CIR)) { if (this.land) this.goAshore(); else this.emit('boat'); return; }
     if (inp.hit(PAD.X)) {
       if (this.stock[this.L.id] <= 0) { this.emit('nolure'); return; }
       this.mode = 'ready'; this.held = false; this.aim = 0; this.timer = 0; this.emit('ready');
