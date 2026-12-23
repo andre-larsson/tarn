@@ -8,7 +8,7 @@ import { envAt, envUnder } from './env.js';
 import { DAWN } from './night.js';
 import { Angler, drawFish, drawLure } from './actor.js';
 import { PAD, REEL, TIRED, SLACK, TIGHT, RED } from './sim.js';
-import { byId, lengthOf, nextPage } from './species.js';
+import { byId, lengthOf, nextPage, choices, cycle } from './species.js';
 import { COL } from './ui.js';
 import * as W from './world.js';
 import { Rng } from './rng.js';
@@ -78,6 +78,7 @@ export class Play {
       x = clamp(d / 160, -1.8, 1.8); y = Math.abs(d) < 800 ? v : 0;
     }
     s.step(inp.pad, x, y);
+    if (was === 'walk' && s.mode === 'walk' && inp.hit(PAD.TRI) && !this.demo) this.snd.fx(otherFish(s) ? 'move' : 'no', { rev: false });
     for (const e of s.events) this.event(e);
     s.events.length = 0;
     this.animate(inp);
@@ -402,7 +403,7 @@ export class Play {
     if (!this.demo && !(this.lureT > 0) && (s.mode === 'charge' || s.mode === 'cast' || s.mode === 'water' || (s.mode === 'bite' && !s.bite.open))) ui.prompts([['s', 'Cancel cast']], 299, 16, 2);
     if (btn.length && !this.demo) ui.prompts(btn, 160, this.game.meter ? 192 : 211);
     if ((s.mode === 'bite' && s.bite.open) || (F && this.jumping(F))) return;                   // nothing else to read now
-    const top = s.mode === 'walk' ? 80 : 62;                        // on foot the plate with the goals is above it
+    const top = s.mode === 'walk' ? 92 : 62;                        // on foot the plate with the goals is above it
     if (this.toastT > 0) ui.note(this.toast, top, { color: this.toastT < 8 ? COL.dim : COL.text });
     else if (this.lureT > 0) ui.note(L.note, top); else if (this.hintKey && this.hintT > 20 && !s.flags['h_' + this.hintKey] && HINTS[this.hintKey] && !this.demo) ui.note(HINTS[this.hintKey], top, { color: rgb(140, 126, 86) });
   }
@@ -410,8 +411,8 @@ export class Play {
   // Day and hour, and while walking the page to go for next.
   clock() {
     const { ui, sim: s } = this, w = s.weather(), sky = w.rain > 0.05 ? 'Rain' : w.cloud > 0.4 ? 'Overcast' : '', a = `Day ${s.day}  ${clock(s.hour)}${sky ? '  ' + sky : ''}`, n = s.mode === 'walk' && !this.demo ? goal(s) : null;
-    const l = n ? [a, ...n] : [a]; ui.plate(14, 13, Math.max(...l.map((t) => ui.width(t))) + 10, l.length * 13 + 4);
-    l.forEach((t, i) => ui.text(t, 18, 15 + i * 13, { color: i === 1 ? COL.gold : i ? rgb(118, 122, 126) : COL.text }));
+    const more = n && others(s), l = n ? [a, ...n, ...(more ? [more] : [])] : [a]; ui.plate(14, 13, Math.max(...l.map((t) => ui.richWidth(t))) + 10, l.length * 13 + 4 + (more ? 1 : 0));
+    l.forEach((t, i) => ui.rich(t, 18, 15 + i * 13, { color: i === 1 ? COL.gold : i ? rgb(118, 122, 126) : COL.text }));
   }
 
   // The tackle on the line, between the two buttons that change it.
@@ -485,14 +486,21 @@ export class Play {
   }
 }
 
-// What to do next, in short lines: one fish, how to catch it, and what else is biting.
-export function goal(s) {
+// What to do next, in short lines: which fish, where and with what, and when. Some things go before
+// any fish, unless the player has chosen one.
+const special = (s) => {
   if (s.trapReady) return ['Next: the eel trap', 'Lift it at Gropahålet'];
   if (s.log.berta) return s.flags.feast ? null : ['Next: the ålagille', 'Lay the table in the house'];
   if (s.entries >= 7 && !s.flags.red) return ['Next: the last page', 'Look at the photo in the house'];
-  const n = nextPage(s); if (!n) return null;
-  const names = n.also.slice(0, 2).map((q) => q.name).join(', '), more = n.also.length - 2;
-  return [`Next: ${n.s.name}${n.now ? '' : `, from ${clock(n.from)}`}`, `${n.s.place}, ${n.s.use}`, ...(!n.now ? ['Sit on a bench to pass time'] : names ? [`Also: ${names}${more > 0 ? ` +${more}` : ''}`] : [])];
+  return null;
+};
+export const hours = (n) => (n.now ? `now until ${clock(n.to)}` : `from ${clock(n.from)}`);
+export function goal(s) {
+  const n = nextPage(s), first = special(s); if (first && !(n && n.own)) return first; if (!n) return null;
+  const w = hours(n); return [`Next: ${n.s.name}`, `${n.s.place}, ${n.s.use}`, w[0].toUpperCase() + w.slice(1) + (n.now || n.also.length ? '' : '. Sit on a bench.')];
 }
+// One button goes through all of them.
+export const otherFish = (s) => cycle(s, !!special(s));
+export function others(s) { const n = nextPage(s); return special(s) && !(n && n.own) ? (choices(s).length ? '{t} Other fish' : '') : n && n.of > 1 ? `{t} Other fish  ${n.at} of ${n.of}` : ''; }
 
 export { PAD };

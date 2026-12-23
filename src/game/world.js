@@ -1,5 +1,5 @@
-// Yngsjön: a small lake behind the dunes on the east coast of Skåne. The real one
-// was drained long ago. Pine forest stands on the sand all round it, with a glade for
+// A small invented lake by the village of Yngsjö, behind the dunes on the east coast of
+// Skåne. Pine forest stands on the sand all round it, with a glade for
 // the house in the west. In the east the forest opens on dunes, a broad beach and the
 // sea, and the lake runs out there, at Gropahålet.
 //

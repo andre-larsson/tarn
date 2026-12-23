@@ -36,7 +36,7 @@ export const SPECIES = [
   {
     id: 'bream', place: 'South shore', when: 'from 13:00', use: 'float & worm', spoke: 47, name: 'Bream', sv: 'Braxen', kg: [0.6, 1.6, 4.6], cm: 35, pull: 0.62, speed: 0.9, runs: 0.6, jump: 0,
     lures: { worm: 1, jig: 0.08 }, band: [0, 0.15], zone: [0.4, 1], twitch: -1, pause: 0,
-    where: (i, d) => near(i, 47, 9) * (d > 5 ? 1 : 0.3), hour: (h) => Math.max(span(h, 14, 1), span(h, 5, 9) * 0.8, 0.12),
+    where: (i, d) => near(i, 47, 9) * (d > 5 ? 1 : 0.3), hour: (h) => Math.max(span(h, 13.8, 1), span(h, 5, 9) * 0.8, 0.12),
     hint: 'Off the south shore, over mud, from the afternoon until late. Worm. Heavy as a wet coat and about as lively.',
   },
   {
@@ -85,13 +85,25 @@ const missing = (sim) => SPECIES.filter((s) => !sim.log[s.id] && (s.id !== 'bert
 export const biting = (sim) => missing(sim).filter((s) => bites(s, sim.hour));
 const until = (s, h, on) => { for (let t = 0; t < 24; t += 0.25) if (bites(s, h + t) === on) return t; return 24; };
 
-// What to try next. The perch by the jetty comes first, to learn on. After that the
-// fish that will stop biting soonest, so that those that bite all day are left for noon.
+// What to go for, best first. The perch by the jetty comes first of all, to learn on. After that the
+// fish that will stop biting soonest, so that those that bite all day are left for noon, and then
+// those that do not bite yet. With a full book all of them are there, to beat the best.
+export function choices(sim) {
+  const h = sim.hour, left = missing(sim), first = !Object.keys(sim.log).length;
+  const rank = (s) => { if (!bites(s, h)) return 100 + until(s, h, true); if (first && s.id === 'perch') return -1; const t = until(s, h, false); return t < 0.5 ? 99 : t; };
+  return (left.length ? left : SPECIES.filter((s) => s.id !== 'berta' || sim.log.berta)).map((s) => [rank(s), s]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
+}
+// The one on the plate: the player's own choice (`want`), or else the first of them. `from` and `to` are
+// when it begins and stops to bite, by the half hour.
 export function nextPage(sim) {
-  const now = biting(sim), left = now.length ? now : missing(sim), h = sim.hour;
-  if (!left.length) return null;
-  const rank = (s) => { if (!now.length) return until(s, h, true); if (s.id === 'perch' && !Object.keys(sim.log).length) return -1; const t = until(s, h, false); return t < 0.5 ? 99 : t; };
-  const s = left.reduce((a, b) => (rank(b) < rank(a) ? b : a));
-  let from = Math.ceil(h * 2) / 2; for (let k = 0; k < 48 && !bites(s, from); k++) from += 0.5;       // when it starts to bite, by the half hour
-  return { s, now: now.length > 0, also: now.filter((q) => q !== s), from: from % 24 };
+  const h = sim.hour, all = choices(sim), own = all.find((s) => s.id === sim.want), s = own || all[0];
+  if (!own && !missing(sim).length) return null;
+  const now = bites(s, h), turn = (on) => { let t = Math.ceil(h * 2 + 0.01) / 2; for (let k = 0; k < 48 && bites(s, t) !== on; k++) t += 0.5; return t % 24; };
+  return { s, now, own: !!own, also: biting(sim).filter((q) => q !== s), from: now ? h : turn(true), to: now ? turn(false) : 0, at: all.indexOf(s) + 1, of: all.length };
+}
+// Shows the next of them, and after the last one the game's own suggestion again. `other`: that is not a fish now.
+export function cycle(sim, other = false) {
+  const all = choices(sim), i = all.findIndex((s) => s.id === sim.want), next = all[i < 0 && !other ? 1 : i + 1];
+  if (!next && i < 0) return false;
+  sim.want = next ? next.id : null; return true;
 }

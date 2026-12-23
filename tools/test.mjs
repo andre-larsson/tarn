@@ -11,7 +11,7 @@ import { MDEC } from '../src/hw/mdec.js';
 import { TRICKS } from '../src/lib/gfx.js';
 import { Game, PAD } from '../src/game/game.js';
 import { MemoryCard } from '../src/game/memcard.js';
-import { Play, HINTS, advice } from '../src/game/play.js';
+import { Play, HINTS, advice, goal, others, otherFish } from '../src/game/play.js';
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
 import { FeastPage, feastPages, invitation, unpackFeast } from '../src/game/feast.js';
@@ -179,6 +179,17 @@ await test('the river: trout bite where it runs out, not perch, and the river it
   const s = new Sim(1), B = BRIDGES[1]; s.x = B.a[0] + B.ux * B.len / 2; s.z = B.a[1] + B.uz * B.len / 2; const out = Math.round(Math.atan2(s.x, s.z) * 2048 / Math.PI) & 4095, press = () => { s.mode = 'walk'; s.events.length = 0; s.step(0); s.events.length = 0; s.step(PAD.X); return s.events.find((e) => e.t === 'nowater' || e.t === 'ready'); };
   s.yaw = out; assert.deepEqual(press(), { t: 'nowater', shallow: true }); s.yaw = (out + 2048) & 4095; assert.equal(press().t, 'ready', 'the other way is the lake'); s.x = -44; s.z = 0; s.yaw = 3072; assert.deepEqual(press(), { t: 'nowater', shallow: false });
   const [x, z] = at(18, 9), c = new Sim(1); [c.x, c.z] = at(20.5, 4); Object.assign(c, { mode: 'cast', timer: 0, castT: 0.5, castFrom: [c.x, c.z], tx: x, tz: z }); for (let k = 0; k < 40 && c.mode === 'cast'; k++) c.step(0); assert.equal(c.events.find((e) => e.t === 'land').shallow, true, 'a cast into the river');
+});
+await test('other fish: one button goes through every fish that can be caught, with where, what and when', () => {
+  const s = new Sim(1); s.hour = 11; const seen = [], look = () => { const g = goal(s); seen.push(g[0]); assert.equal(g.length, 3); assert.match(g[2], /^(Now until|From) \d\d:\d\d/); const f = SPECIES.find((q) => g[0] === `Next: ${q.name}`); assert.ok(g[1].includes(f.place) && g[1].includes(f.use), g[1]); assert.equal(/^Now/.test(g[2]), f.hour(11) > 0.4, `${f.id}: ${g[2]}`); return f; };
+  const first = look(); assert.equal(first.id, 'perch'); assert.equal(others(s), '{t} Other fish  1 of 7'); let later = false; for (let i = 1; i < 7; i++) { assert.ok(otherFish(s)); const f = look(), now = f.hour(11) > 0.4; assert.ok(!(later && now), 'those that bite now come first'); later = later || !now; assert.equal(others(s), `{t} Other fish  ${i + 1} of 7`); }
+  assert.equal(new Set(seen).size, 7); assert.ok(later); otherFish(s); assert.equal(s.want, null, 'round to the suggestion'); assert.equal(look().id, 'perch');
+  // The hours it gives are the hours it keeps.
+  for (const f of SPECIES) for (let h = 0; h < 24; h += 0.7) { const n = nextPage({ log: {}, flags: { red: true }, hour: h, want: f.id }); assert.equal(n.s, f); assert.equal(n.now, f.hour(h) > 0.4); if (!n.now) assert.ok(f.hour(n.from) > 0.4 && f.hour((n.from + 23.4) % 24) <= 0.4, `${f.id} from ${n.from}`); else assert.ok(f.hour(n.to) <= 0.4 && f.hour((n.to + 23.4) % 24) > 0.4, `${f.id} until ${n.to}`); }
+  assert.equal(nextPage({ log: {}, flags: {}, hour: 11, want: 'bream' }).from, 13, 'as the logbook says'); assert.equal(nextPage({ log: {}, flags: {}, hour: 11, want: 'zander' }).from, 16);
+  // The choice stays until that fish is caught. Berta is not there before the red spoon is.
+  s.want = 'zander'; s.hour = 12; assert.equal(goal(s)[0], 'Next: Zander'); s.lure = 3; s.startFight(s.makeFish(byId.zander, 5, 5, 3), 1); s.mode = 'land'; s.timer = 1; s._land(); assert.equal(s.want, null); assert.ok(!goal(s)[0].includes('Zander'));
+  const last = new Sim(1); for (const id of FISH) last.log[id] = { n: 1 }; assert.equal(goal(last)[0], 'Next: the last page'); assert.equal(others(last), '{t} Other fish'); assert.ok(otherFish(last)); assert.match(others(last), /1 of 7$/); for (let i = 0; i < 7; i++) otherFish(last); assert.equal(goal(last)[0], 'Next: the last page'); last.flags.red = true; assert.equal(goal(last)[0], 'Next: Old Berta'); assert.equal(others(last), ''); assert.ok(!otherFish(last), 'only one is left');
 });
 await test('a first fight: three lessons, each long enough to read, and nothing on top of "Lower the rod"', () => {
   const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); while (G.snd.loadNext()); Bot.stand(sim, 'trout'); const play = new Play(G, sim), ui = G.ui, time = {}; G.go(play, true); for (let i = 0; i < 12; i++) G.frame(0);

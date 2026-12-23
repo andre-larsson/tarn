@@ -107,7 +107,7 @@ export class Cabin {
       if (s.entries >= 7 && !s.flags.red) {
         this.say(['Grandfather, laughing, the year before I was born.', 'There is something behind the frame. A spoon, painted red, and a note.', '"I made two. She took the first in 1971. At Gropahålet, in the evening, deep and slow. Stop now and then. Good luck. You will need the good kind."', 'You got the red spoon.'], () => { s.flags.red = true; s.stock.red = 1; s.lure = 5; this.snd.play('entry'); G.autosave(); });
       } else if (s.log.berta) this.say('Grandfather, laughing. Both spoons hang under the frame now.');
-      else this.say(['Grandfather, laughing, the year before I was born.', 'On the back: "Yngsjön, 1970. Nothing biting. Best day of the summer."']);
+      else this.say(['Grandfather, laughing, the year before I was born.', 'On the back: "Yngsjö, 1970. Nothing biting. Best day of the summer."']);
     }
   }
 

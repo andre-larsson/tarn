@@ -7,7 +7,7 @@
 ## Provisional calls
 
 - **Own machine instead of three.js.** `ps1-gfx` runs the console's pipeline on a three.js scene. Tricks like palette fog, using the frame as a texture or ordering-table sections need the real video memory and packet lists, so the game has its own software chips. The television shader is ported from `ps1-gfx`.
-- **Setting:** Yngsjön in Skåne, September 1998, with Linda, her grandfather's logbook, and Old Berta, a 19.4 kg pike. Yngsjön was a real small lake beside the river Helge å, drained long ago; the game is set as if it had survived. Gropahålet is the real place where the river runs out to the sea, after a ditch dug there burst open in a flood (Swedish Wikipedia gives both 1775 and 1785). Today it is a nature reserve for its dunes with pines. The game's lake is far smaller than the area and its shape is invented. The names Linda and Gammelgäddan were chosen on request (first Maj and Gamla Berta). The lake was first an invented forest lake, called Svarttjärn and then Grimsjön.
+- **Setting:** a small invented lake by the village of Yngsjö in Skåne, September 1998, with Linda, her grandfather's logbook, and Old Berta, a 19.4 kg pike. The lake has no name in the game. It was called Yngsjön at first, which the user corrected on 23 December: Yngsjö is the village. (The county board does use Yngsjön, for a shallow lake further inland that is now mostly reeds, in the reserve Pulken-Yngsjön. It is not the lake in the game.) Gropahålet is the real place where the river runs out to the sea, after a ditch dug there burst open in a flood (Swedish Wikipedia gives both 1775 and 1785). Today it is a nature reserve for its dunes with pines. The game's lake is far smaller than the area and its shape is invented. The names Linda and Gammelgäddan were chosen on request (first Maj and Gamla Berta). The lake was first an invented forest lake, called Svarttjärn and then Grimsjön.
 - **The look follows pictures of the place** given with the second request: a broad pale beach, a narrow belt of marram, then dense pine forest that begins at once, thin olive-brown grass on sand with needles and cones, and muted colours. The first try had fields and pollarded willows, which belong further inland. The pictures were used to look at only; nothing in the game is copied from them.
 - **Liberties with the place:** Stenshuvud is about 24 km down the coast and would be a pixel or two high, so it is drawn several times too large. The dunes have a real gap at Gropahålet, but the lake, the river and the sea did not meet like this. Pike, perch, zander and sea trout live in the lower Helge å; roach, bream and tench are assumed.
 - **Hours follow September:** sunrise about 6:30, sunset a little after 19. The fish keep the same habits as in the first version, moved to the new dawn and dusk.
@@ -33,6 +33,7 @@
 - **Asked for on 23 December:** □ cancels a cast at any time before the bite, and costs nothing. The prompt is in the top right corner, because the bottom row is full. On the bench time runs 40 times as fast (was 26), so an hour takes 1.1 s.
 - **Less waiting** (playtest, 23 December). Whoever followed the advice had nothing to catch for 5 to 10 hours of a game, because tench and trout only bit in the morning and roach was suggested before them. Now tench and trout also bite in the evening, trout a little all day, bream from 13:00 and zander from 16:00. The advice starts with the perch and then takes the fish that will stop biting soonest. At 1.5 to 2 hours a page nothing is waited for longer than an hour or so in all. The plate and the map show everything that bites now, not only one fish. The tench only counted within 15 m of the shore, but a full cast lands at 25 m, so good casts missed it: 27 of 80 casts before, 59 to 73 now. Worse, a perfect cast from the south shore landed just past the middle of the lake, which counted as the north shore: no bream at all in 80 casts. In open water the shore she stands on now counts too.
 - **Perch instead of trout** (playtest, 23 December). Perch live all along the shore, so at the river mouth an ordinary player got 83 perch in 300 casts and the trout in 53%. Now there are few perch by the river, fish that are in the book already keep back where a missing one can bite, and the shore she stands on counts until the lure is near another one. With the other pages filled an ordinary player now gets the right fish on 85 to 96% of casts at every place (was 53 to 91%). The river and the outlet are only a film of water without a bed, so nobody can fish there; the game now says so, where it said "dry ground" before.
+- **△ on foot goes through the fish that can be caught** (asked for), also on the map: where, with what, and from when until when. Those that bite now come first. The choice stays until that fish is caught, and after the last one the game suggests again. With a full book all of them are there.
 - **Four benches** instead of one, each between two places to fish. She now sits on the bench and looks over the lake (before, she sat on nothing beside it), and gets up by herself when a missing fish begins to bite.
 - Bots that follow the logbook land 89 to 100% of what they hook. A bot that only reels lands 29% of pike and never Berta. Her fight takes 31 to 42 s.
 
@@ -74,17 +75,17 @@ A playtest found the figure and the cabin buggy, and the game confusing. `tools/
 - Nobody has listened to the music yet. Levels and tuning were only measured.
 - Fight difficulty needs a human's opinion.
 
-## Yngsjön
+## The move to Yngsjö
 
-The forest lake became Yngsjön on request. Drawing time over the whole shore in eight directions, in vertical blanks (a frame may take two):
+The forest lake became a lake at Yngsjö on request. Drawing time over the whole shore in eight directions, in vertical blanks (a frame may take two):
 
-| Hour | Forest lake (`main`), slow views | Yngsjön, slow views |
+| Hour | Forest lake (`main`), slow views | Yngsjö, slow views |
 |---|---|---|
 | 7 | 15.5% | 0.2% |
 | 13 | 24.9% | 2.7% |
 | 19 | 21.8% | 1.9% |
 
-The forest lake was measured in 1248 views up to 7 m from the shore, Yngsjön in 1568 views that also cover the dunes and the beach. The savings are the wall of forest instead of rows of trees, trees cut in two pieces, reflections that would fall on land, and fewer reeds close to the camera. The slowest views left are across the whole lake from the dune in the south-east, and past the corner of the house.
+The forest lake was measured in 1248 views up to 7 m from the shore, the lake at Yngsjö in 1568 views that also cover the dunes and the beach. The savings are the wall of forest instead of rows of trees, trees cut in two pieces, reflections that would fall on land, and fewer reeds close to the camera. The slowest views left are across the whole lake from the dune in the south-east, and past the corner of the house.
 
 - The old stream was a ford. The river and Gropahålet are open water, so each has a plank bridge, and Linda can no longer walk there. On both sides of Gropahålet she can cross the dunes and walk down to the sea.
 - Found on the way, and also in the first version: when one fish turned away from the lure and another began to follow, the interest gauge could ask for a reason that did not exist yet, and the page reported an error. About 1% of simulated casts, all with the worm.

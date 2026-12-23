@@ -43,6 +43,7 @@ export class Sim {
     this.fish = []; this.rings = [];
     this.fight = null; this.bite = null; this.caught = null;
     this.timer = 0; this.spawnIn = 0; this.known = [];
+    this.want = null;                           // the fish the player has chosen to go for
     this.fishId = 0;
   }
 
@@ -528,7 +529,7 @@ export class Sim {
     const f = this.fight.f, id = f.sp.id, old = this.log[id], cm = lengthOf(f.sp, f.kg);
     const first = !old, best = !old || f.kg > old.kg;
     if (this.L.id === 'worm') this.stock.worm--;
-    this.catches++;
+    this.catches++; if (this.want === id) this.want = null;
     this.log[id] = { n: (old ? old.n : 0) + 1, kg: best ? f.kg : old.kg, cm: best ? cm : old.cm, day: best ? this.day : old.day, hour: best ? this.hour : old.hour };
     this.caught = { id, kg: f.kg, cm, first, best, old: old ? old.kg : 0, time: this.fight.time };
     this.fight = null; this.fish = []; this.mode = 'caught'; this.timer = 0;

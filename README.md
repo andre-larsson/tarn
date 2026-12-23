@@ -1,6 +1,6 @@
 # Tarn
 
-A fishing game that looks, sounds and runs like a console disc from 1998. Linda has inherited a house by Yngsjön, a small lake behind the dunes in Skåne, a boat that leaks, and her grandfather's logbook. Eight fish live in the lake. He caught seven. His eel trap still hangs by the outlet, and works on dark autumn nights.
+A fishing game that looks, sounds and runs like a console disc from 1998. Linda has inherited a house by a small lake behind the dunes at Yngsjö in Skåne, a boat that leaks, and her grandfather's logbook. Eight fish live in the lake. He caught seven. His eel trap still hangs by the outlet, and works on dark autumn nights.
 
 It does not imitate the look with a filter. The game runs on an emulated machine: 1 MB of video memory, a graphics chip that only knows flat triangles, a geometry unit that answers in whole pixels, a sound chip with 512 KB, and no depth buffer. It then uses the workarounds that developers of the time used. The **Graphics workshop** in the pause menu switches each one off, draws a frame packet by packet, and shows the video memory.
 
@@ -16,7 +16,7 @@ Address: https://a403.space/tarn/
 | ✕ | X, Space, K | Take out the rod | Hold to cast. Hold to reel fast, tap to reel slowly |
 | ○ | C, L | Use, sit down | Twitch, strike, net |
 | □ | Z, Shift, J | Run | Cancel the cast |
-| △ | V, I | | Change view |
+| △ | V, I | Show another fish: where, when, bait | Change view |
 | L1, R1 | Q, E | Change lure | |
 | Start | Enter, Esc | Pause | Pause |
 
