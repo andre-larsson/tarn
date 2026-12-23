@@ -96,6 +96,13 @@ await test('lake: every fishing spot, the bench and the cabin can be walked to',
   for (const id of Object.keys(PLAN)) { const t = new Sim(1); Bot.stand(t, id); assert.ok(near(t.x, t.z, 0.6), `${id} spot`); assert.ok(t.waterAhead(), `${id} has no water ahead`); }
   assert.ok(near(-42.5, 3.4, 1.4), 'bench'); assert.ok(near(-46.5, 5.5, 1.6), 'cabin door');
 });
+await test('gauges: a fish that has only just begun to follow has a reason to show', () => {
+  const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); Bot.stand(sim, 'roach'); const play = new Play(G, sim); play.demo = false; G.go(play, true);
+  const s = { fish: [{ st: 'follow', i: 0.5, good: false, why: 'Too deep' }] };
+  G.g.begin(); for (let i = 0; i < 20; i++) play.interest(s);
+  s.fish = [{ st: 'follow', i: 0.6 }]; play.interest(s); assert.equal(play.whyT, 1);
+  for (let i = 0; i < 20; i++) play.interest(s);
+});
 await test('simulation: same seed, same day', () => {
   const run = () => { const s = new Sim(9), b = new Bot(new Rng(2), 0.7, 'perch'); Bot.stand(s, 'perch'); for (let i = 0; i < 4000; i++) { s.step(b.pad(s)); if (s.mode === 'caught') s.done(); } return JSON.stringify([s.toSave(), s.x, s.rng]); };
   assert.equal(run(), run());

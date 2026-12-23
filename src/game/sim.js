@@ -277,7 +277,7 @@ export class Sim {
       if (f.st === 'cruise') {
         const a = (f.t * 700 + f.id * 1500) | 0;
         this.swim(f, this.lx + (rsin(a) * 3.4) / 4096, f.y, this.lz + (rcos(a) * 3.4) / 4096, 0.7, 40);
-        if (to < 5 && f.t > 0.6 && this.rng.f() < 0.045) { f.st = 'follow'; f.t = 0; this.emit('notice', { f }); }
+        if (to < 5 && f.t > 0.6 && this.rng.f() < 0.045) { f.st = 'follow'; f.t = 0; f.good = true; f.why = ''; this.emit('notice', { f }); }
         if (f.t > 14) f.st = 'leave';
       } else if (f.st === 'follow') {
         // Interest rises while the lure does what this fish likes, and falls otherwise.

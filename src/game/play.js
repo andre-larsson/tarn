@@ -396,8 +396,9 @@ export class Play {
   interest(s) {
     let f = null; for (const q of s.fish) if (q.st === 'follow' && (!f || q.i > f.i)) f = q;
     if (!f) { this.whyT = 0; return; }
-    this.whyT = f.good ? 0 : (this.whyT || 0) + 1;
-    const { g, ui } = this, x = 110, y = 189, good = this.whyT < 8, t = good ? 'It likes that' : f.why;
+    if (f !== this.whyF) { this.whyF = f; this.whyT = 0; }           // a new fish has not judged the lure yet
+    this.whyT = f.good ? 0 : this.whyT + 1;
+    const { g, ui } = this, x = 110, y = 189, good = this.whyT < 8 || !f.why, t = good ? 'It likes that' : f.why;
     ui.plate(x - 8, y - 16, 116, 32);
     ui.text(t, 160, y - 15, { align: 1, color: good ? COL.green : COL.hot });
     ui.gauge(x, y, 100, 7, clamp(f.i, 0, 1), good ? rgb(50, 120, 80) : rgb(110, 60, 40), good ? rgb(150, 210, 100) : rgb(200, 110, 60));
