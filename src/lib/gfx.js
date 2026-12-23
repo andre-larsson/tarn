@@ -126,7 +126,7 @@ export class Gfx {
   }
 
   // Sends the frame to the graphics chip and shows the previous one.
-  end({ clear = true } = {}) {
+  end({ clear = true, color = this.clearColor } = {}) {
     const gpu = this.gpu, R = this.ram, by = this.buf ? 240 : 0;
     const env = this.pp;
     let p = env + 1;
@@ -135,7 +135,7 @@ export class Gfx {
     R[p++] = 0xe5000000 | ((by & 0x7ff) << 11);
     R[p++] = 0xe1000000 | (this.t.dither ? 0x200 : 0);
     R[p++] = 0xe2000000; R[p++] = 0xe6000000;
-    if (clear) { R[p++] = 0x02000000 | this.clearColor; R[p++] = by << 16; R[p++] = (240 << 16) | 320; }
+    if (clear) { R[p++] = 0x02000000 | color; R[p++] = by << 16; R[p++] = (240 << 16) | 320; }
     R[env] = (((p - env - 1) << 24) | ((this.ot + OT_TOTAL - 1) << 2)) >>> 0;
     this.pp = p;
 
@@ -157,6 +157,8 @@ export class Gfx {
   // The pause menu needs the last picture behind it, but not a whole lake drawn
   // 30 times a second. So the frame is copied to the spare corner that holds the
   // cabin's backgrounds when you are indoors, and used as a 15-bit texture.
+  // Black in it is colour 0, which a texture leaves out, so the screen has to be
+  // cleared to black first: otherwise the picture before it shows through.
   snapshot() { this.gpu.copy(0, this.buf ? 240 : 0, 640, 0, 320, 240); }
   drawSnapshot(color = 0x404040) {
     for (const [page, x, w] of [[10, 0, 256], [14, 256, 64]]) {

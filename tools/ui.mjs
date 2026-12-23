@@ -4,6 +4,7 @@
 //             letters are compared with what is behind them (WCAG ratio)
 //   margin    text less than 14 pixels from the edge, where a television hid it
 //   overlap   two lines of text on top of each other
+//   leftover  pixels that show an older picture, because nothing was painted there
 import { mkdirSync } from 'node:fs';
 import { fork } from 'node:child_process';
 import { availableParallelism } from 'node:os';
@@ -98,6 +99,7 @@ const room = (G, o = {}) => { const s = new Sim(5); s.hour = o.hour ?? 9; s.flag
 for (const p of SPOTS) add(`cabin, ${p.id}`, (G) => { const c = room(G, { hour: p.id === 'bed' ? 22 : 9 }); c.x = p.x; c.z = p.z; }, { n: 12 });
 add('cabin, talk', (G) => { const c = room(G); c.say('"I made two. She took the first in 1971. At Gropahålet, in the evening, deep and slow. Stop now and then. Good luck. You will need the good kind."'); c.msg.n = 1e4; });
 add('bed', (G) => { const c = room(G); G.frame(0); G.openBed(c); }, { n: 12 });
+add('pause, dark trees', (G) => { const [s, p] = lake(G, 'perch', { hour: 21, log: seven, red: true }); Object.assign(s, { x: -27.1, z: -47, yaw: 2048 }); p.place(); G.frame(0); G.frame(0); G.overlay(new S.Pause(G, p)); }, { n: 12 });
 add('controls', (G) => { lake(G); G.frame(0); G.overlay(new S.Controls(G)); }, { n: 12 }); add('pause', (G) => { const [, p] = lake(G); G.frame(0); G.overlay(new S.Pause(G, p)); }, { n: 12 }); add('map', (G) => { const [m] = lake(G); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });
 for (let i = 0; i < 8; i++) add(`options ${i}`, (G) => { lake(G); G.frame(0); const o = new S.Options(G); o.menu.at = i; G.overlay(o); }, { n: 12, opts: i === 2 ? { region: 'pal' } : {} });
 for (let i = 0; i < 15; i++) add(`workshop ${i}`, (G) => { lake(G); const o = new S.Workshop(G); o.menu.at = i; G.overlay(o); }, { n: 12 });
@@ -113,7 +115,7 @@ const lum = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v 
 // Runs a state to its last frame, with or without letters, and returns the picture.
 function render(st, letters) {
   const G = console1(st), lines = [], g = G.g, text = g.text.bind(g);
-  let last = false;
+  let last = false, left = 0;
   g.text = (font, s, x, y, o = {}) => {
     const w = g.textWidth(font, s), X = o.align === 1 ? x - (w >> 1) : o.align === 2 ? x - w : x;
     if (last && s.trim()) lines.push({ s, x: X, y, w, h: font.h || (font === G.ui.bigFont ? 20 : 12), big: w / s.length > 9 });
@@ -123,10 +125,13 @@ function render(st, letters) {
   for (let i = 0; i < st.n; i++) {
     const top = G.over[G.over.length - 1]; if (st.mode && i === 6) top.mode = st.mode;
     last = i >= st.n - (st.mode ? 18 : 1); if (last && !st.mode) lines.length = 0;
+    // Both pictures are filled with a colour that is in neither: what is left of it was never painted.
+    const V = G.gpu.vram, D = G.gpu.disp, mark = last && letters && !st.mode && !st.boot; if (mark) for (let y = 0; y < 480; y++) V.fill(0x7c1f, y * 1024, y * 1024 + 320);
     G.frame(0);
+    if (mark) for (let y = D.y; y < D.y + D.h; y++) for (let x = D.x; x < D.x + D.w; x++) if ((V[y * 1024 + x] & 0x7fff) === 0x7c1f) left++;
   }
   const { w, h } = G.gpu.disp, px = new Uint8Array(w * h * 4); G.gpu.scanout(px);
-  return { px, w, h, lines };
+  return { px, w, h, lines, left };
 }
 export function look(st) {
   const a = render(st, true), b = render(st, false), out = [];
@@ -146,7 +151,7 @@ export { list };
 // Every part draws its own share of the states, in its own process.
 const ME = fileURLToPath(import.meta.url), PER = 12;
 export function problems(st, r) {
-  const out = [];
+  const out = r.left ? [`leftover ${String(r.left).padStart(4)}  ${st.name}`] : [];
   for (const l of r.lines) {
     if (l.contrast < 4.5) out.push(`contrast ${l.contrast.toFixed(1).padStart(4)}  ${st.name}: ${l.s}`);
     if (l.margin < 14) out.push(`margin   ${String(l.margin).padStart(4)}  ${st.name}: ${l.s}`);

@@ -74,7 +74,7 @@ Those marked **W** have a switch in the Graphics workshop.
 ### Using the screen as a texture
 
 - **Under water (W).** The finished frame is copied back over itself in strips, each shifted a little.
-- **The pause menu.** The last frame is copied to the corner of video memory that holds the cabin's backgrounds indoors, and drawn as one dark picture.
+- **The pause menu.** The last frame is copied to the corner of video memory that holds the cabin's backgrounds indoors, and drawn as one dark picture. Black in a texture is colour 0, which means "transparent", so the screen is cleared to black first. Without that, the text from before the pause shows through in dark places.
 
 ### Figures
 

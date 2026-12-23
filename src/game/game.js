@@ -117,9 +117,9 @@ export class Game {
     if (scr.custom) return 2;
 
     g.begin();
-    let f = 0, clear;
+    let f = 0, clear, color;
     const arm = top && top.mode === 'arm';
-    if (top && !top.live) { if (scr instanceof Cabin) { this.sc.setEnv(this.sc.env, false); scr.drawBack(0x383838); } else { g.gte.H = 280; g.drawSnapshot(); } clear = false; } else {
+    if (top && !top.live) { if (scr instanceof Cabin) { this.sc.setEnv(this.sc.env, false); scr.drawBack(0x383838); } else { g.gte.H = 280; g.drawSnapshot(); color = 0; } clear = color === 0; } else {
       this.hideHud = !!top; f = scr.draw() || 0; this.hideHud = false; clear = !(scr instanceof Play || scr instanceof Cabin || scr instanceof Title || scr.play || scr instanceof Ending);
     }
     if (top) top.draw();
@@ -127,7 +127,7 @@ export class Game {
     if (!arm) ui.fade(Math.max(f, scr.noFade ? 0 : this.fadeK));
     if (this.saveT > 0 && !top) { this.cardIcon(278, 206, this.t); ui.text(this.saveOk === false ? 'Not saved' : 'Saving', 272, 207, { align: 2, color: COL.dim }); }
     if (this.meter && !arm) this.bars();
-    const busy = g.end({ clear });
+    const busy = g.end({ clear, color });
     if (arm) top.mode = 'armed';
     if (this.next && this.fadeK >= 1) { const n = this.next; this.next = null; this.screen = n; this.over = []; this.snd.duckTo = 1; this.fadeTo = 0; this.fresh = true; n.force = true; }
     const v = Math.max(2, Math.ceil(busy / VBLANK[this.opts.region]));
