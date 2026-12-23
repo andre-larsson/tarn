@@ -38,8 +38,10 @@ export function catchOf(from, now) {
   let best = null;
   for (let n = Math.max(from, now - 20); n < now; n++) { const q = night(n); if (!best || q.light - q.rain < best.light - best.rain) best = { ...q, n }; }
   if (!best) return null;
-  const h = ((Math.imul(best.n + 11, 2654435761) >>> 0) % 1000) / 1000;
-  return { kg: best.eel ? Math.round((0.6 + h * 0.55 + best.rain * 0.45) * 100) / 100 : 0, light: best.light };
+  // One on a night that is only just dark enough, two in the dark, three in the dark and the rain.
+  const score = 1 - best.light + best.rain * 0.5, count = !best.eel ? 0 : score > 1.15 ? 3 : score > 0.95 ? 2 : 1;
+  const kgs = Array.from({ length: count }, (_, i) => Math.round((0.6 + (((Math.imul(best.n + 11 + i * 97, 2654435761) >>> 0) % 1000) / 1000) * 0.55 + best.rain * 0.45) * 100) / 100);
+  return { kgs, kg: Math.max(0, ...kgs), light: best.light };
 }
 
 const hm = (h) => { const m = Math.round(h * 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };

@@ -8,11 +8,14 @@ import numpy as np
 from PIL import Image, ImageFilter
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 W, H = 352, 240
-# name: source picture, part of its height to cut away above the picture (the rest below)
-PICS = {'table': ('s_feast_table', .5), 'tableEel': ('s_feast_table_eel', .5), 'food': ('s_feast_food', .5), 'eel': ('s_feast_eel', .5), 'place': ('s_feast_place', .5)}
-out, prev = {}, Image.new('RGB', (W * 3, H * 2))
-for i, (name, (src, up)) in enumerate(PICS.items()):
+# name: source picture, part of its height to cut away above the picture (the rest below), and for a close-up the part of it to show
+CLOSE = (1050, 478, 1500, 785)
+PICS = {'table': ('s_feast_table2', .5), 'tableEel': ('s_feast_table_eel2', .5), 'food': ('s_feast_food', .5), 'eel': ('s_feast_eel2', .5), 'eels': ('s_feast_eels', .5),
+        'bottles': ('s_feast_table2', .5, CLOSE), 'look': ('s_feast_look', .5), 'empty': ('s_feast_empty', .5), 'bottle': ('s_feast_empty', .5, CLOSE)}
+out, prev = {}, Image.new('RGB', (W * 3, H * 3))
+for i, (name, (src, up, *box)) in enumerate(PICS.items()):
     im = Image.open(os.path.join(ROOT, 'assets-src', 'raw', src + '.png')).convert('RGB')
+    if box: im = im.crop(box[0])
     w, h = im.size
     if w * H > h * W: cw = round(h * W / H); im = im.crop(((w - cw) // 2, 0, (w - cw) // 2 + cw, h))
     else: ch = round(w * H / W); y = round((h - ch) * up); im = im.crop((0, y, w, y + ch))

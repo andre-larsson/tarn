@@ -13,7 +13,7 @@ const $ = (id) => document.getElementById(id);
 const KEYS = {
   ArrowUp: PAD.UP, ArrowDown: PAD.DOWN, ArrowLeft: PAD.LEFT, ArrowRight: PAD.RIGHT, KeyW: PAD.UP, KeyS: PAD.DOWN, KeyA: PAD.LEFT, KeyD: PAD.RIGHT,
   KeyX: PAD.X, Space: PAD.X, KeyK: PAD.X, KeyC: PAD.CIR, KeyL: PAD.CIR, KeyZ: PAD.SQ, KeyJ: PAD.SQ, ShiftLeft: PAD.SQ, KeyV: PAD.TRI, KeyI: PAD.TRI,
-  KeyQ: PAD.L1, KeyE: PAD.R1, Digit1: PAD.L2, Digit3: PAD.R2, Enter: PAD.START, Escape: PAD.START, Backspace: PAD.SELECT,
+  KeyQ: PAD.L1, KeyE: PAD.R1, Digit1: PAD.L2, Digit3: PAD.R2, Enter: PAD.START, Escape: PAD.START, Backspace: PAD.SELECT, KeyM: PAD.SELECT,
 };
 const PADMAP = [PAD.X, PAD.CIR, PAD.SQ, PAD.TRI, PAD.L1, PAD.R1, PAD.L2, PAD.R2, PAD.SELECT, PAD.START, 0, 0, PAD.UP, PAD.DOWN, PAD.LEFT, PAD.RIGHT];
 const store = {                                  // may throw in private windows; the memory card copes

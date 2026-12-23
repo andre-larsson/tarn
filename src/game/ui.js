@@ -8,7 +8,7 @@ import { PAD } from './sim.js';
 
 export const COL = { text: 0x808080, dim: rgb(84, 90, 96), gold: rgb(150, 118, 60), hot: rgb(160, 84, 52), blue: rgb(84, 116, 150), green: rgb(84, 140, 84), dark: rgb(40, 44, 52), paper: rgb(140, 128, 104) };
 // What the buttons are called on a keyboard. Prompts follow the last thing touched.
-export const KEYCAP = { x: 'X', o: 'C', s: 'Z', t: 'V', L1: 'Q', R1: 'E', start: 'Enter' };
+export const KEYCAP = { x: 'X', o: 'C', s: 'Z', t: 'V', L1: 'Q', R1: 'E', start: 'Enter', select: 'M' };
 const PLATE = rgb(146, 138, 124);                  // taken away from the picture, so a bright sky ends up dark in one pass
 const ICON = { x: 'b_x', o: 'b_o', s: 'b_s', t: 'b_t', up: 'b_up', down: 'b_down', left: 'b_left', right: 'b_right' };
 
@@ -33,7 +33,7 @@ export class UI {
   // A see-through strip behind text that stands on the picture itself.
   plate(x, y, w, h, z = 8) { this.g.tile(x, y, w, h, PLATE, { semi: 3, z }); }
 
-  cap(name) { return this.keys && KEYCAP[name] ? KEYCAP[name] : ICON[name] ? null : name === 'start' ? 'Start' : name; }
+  cap(name) { return this.keys && KEYCAP[name] ? KEYCAP[name] : ICON[name] ? null : name === 'start' ? 'Start' : name === 'select' ? 'Select' : name; }
   buttonWidth(name) { const c = this.cap(name); return c ? Math.max(13, this.width(c) + 6) : 13; }
   button(name, x, y, z = 4) {
     const g = this.g, c = this.cap(name), w = this.buttonWidth(name);

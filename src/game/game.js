@@ -17,7 +17,7 @@ import { MemoryCard } from './memcard.js';
 import { Sim, PAD } from './sim.js';
 import { Play } from './play.js';
 import { Cabin } from './cabin.js';
-import { Boot, Title, Story, Door, Logbook, Tackle, TrapPage, KeepPage, Bed, Pause, Trophy, Ending, Credits, INTRO_TEXT, pageOf } from './screens.js';
+import { Boot, Title, Story, Door, Logbook, Tackle, TrapPage, KeepPage, Bed, Pause, Trophy, Ending, Credits, INTRO_TEXT, pageOf, MapPage } from './screens.js';
 import { Feast, FeastPage } from './feast.js';
 import * as W from './world.js';
 
@@ -78,7 +78,7 @@ export class Game {
   openFeast(cabin) { this.overlay(new FeastPage(this, cabin.sim)); }
   feast(sim, served) {
     const F = new Feast(this, sim, served, () => this.go(new Credits(this, sim)));
-    if (served) sim.eel.box--; sim.flags.feast = served ? 'eel' : 'fish'; sim.hour = 20; sim.sleepUntil(10);      // the morning after
+    if (served) sim.eel.box -= served; sim.flags.feast = served ? 'eel' : 'fish'; sim.flags.eels = served; sim.hour = 20; sim.sleepUntil(10);      // the morning after
     this.autosave(sim); this.go(F);
   }
   quit() { this.over = []; this.snd.duckTo = 1; this.go(new Title(this)); }
@@ -111,8 +111,8 @@ export class Game {
     if (!top && scr.custom) return scr.custom(quiet);
     if (top && top.customOn) return top.custom(quiet);
 
-    // Start pauses, but only where there is something to pause.
-    if (!top && !busyFade && (scr instanceof Play || scr instanceof Cabin) && inp.hit(PAD.START) && !scr.msg && this.fadeK < 0.05) { this.snd.fx('ok', { rev: false }); this.overlay(new Pause(this, scr)); } else if (top) top.step(quiet); else scr.step(quiet);
+    // Start pauses, but only where there is something to pause. Select opens the map there.
+    if (!top && !busyFade && (scr instanceof Play || scr instanceof Cabin) && inp.hit(PAD.START) && !scr.msg && this.fadeK < 0.05) { this.snd.fx('ok', { rev: false }); this.overlay(new Pause(this, scr)); } else if (!top && !busyFade && (scr instanceof Play || scr instanceof Cabin) && inp.hit(PAD.SELECT) && !scr.msg && this.fadeK < 0.05) { this.snd.fx('page', { vol: 0.4 }); scr.sim.flags.h_map = 1; this.overlay(new MapPage(this, scr.sim, scr instanceof Cabin)); } else if (top) top.step(quiet); else scr.step(quiet);
     scr = this.screen; top = this.over[this.over.length - 1];
     if (scr.custom) return 2;
 

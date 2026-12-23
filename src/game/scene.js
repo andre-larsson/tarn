@@ -123,13 +123,15 @@ export class Scene {
   // `trap` is -1 while it dries on the bank, 0 in the water, and up to 1 as it is hauled in.
   trapAt(k) {
     const T = W.TRAP, q = Math.max(0, k - 0.15) / 0.85, x = T.wx + (T.x - T.wx) * q * 0.45, z = T.wz + (T.z - T.wz) * q * 0.45;
-    return { x: x * M | 0, y: -(-0.3 + q * 0.95) * M | 0, z: z * M | 0, ry: T.ry };
+    // Once it is up she pushes it aside: `aside` is how far.
+    const a = this.aside || 0, dx = (T.x - T.wx) / 3.6, dz = (T.z - T.wz) / 3.6;
+    return { x: (x + (dx * 0.5 - dz * 1.75) * a) * M | 0, y: -(-0.3 + q * 0.95 - 0.12 * a) * M | 0, z: (z + (dz * 0.5 + dx * 1.75) * a) * M | 0, ry: T.ry + 500 * a | 0 };
   }
   eelTrap(walls) {
     const T = W.TRAP, k = this.trap, o = { tint: 0x808080, bias: 2 };
     if (k === undefined || k < 0) { const D = T.dry; if (!this.env.under && k !== -2) this.object(T.bag, D.x * M | 0, -D.y * M | 0, D.z * M | 0, D.ry, o); return; }
     for (const P of walls) this.object(P.model, P.x, 0, P.z, 0, { ...o, sub: 700, cuts: 1 });
-    const P = this.trapAt(k); this.object(T.bag, P.x, P.y, P.z, P.ry, o);
+    const P = this.trapAt(k), w = this.tug || 0; this.object(T.bag, P.x, P.y + ((rsin(this.t * 700) * w * 10) >> 12), P.z, P.ry + ((rsin(this.t * 560) * w * 260) >> 12), o);
   }
 
   // --- Sky -------------------------------------------------------------------

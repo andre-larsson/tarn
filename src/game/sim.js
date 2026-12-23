@@ -4,6 +4,7 @@
 
 import { rsin, rcos } from '../hw/gte.js';
 import { Rng } from './rng.js';
+import * as EEL from './eel.js';
 import { SPECIES, LURES, byId, lengthOf, bodyOf, biting } from './species.js';
 import { weatherAt, nightOf, catchOf } from './night.js';
 import * as W from './world.js';
@@ -245,23 +246,37 @@ export class Sim {
   atTrap() {
     if (!this.trapReady) { this.emit('trap'); return; }
     this.mode = 'haul'; this.timer = 0; this.speed = 0; this.yaw = angTo(W.TRAP.wx - this.x, W.TRAP.wz - this.z);
-    this.haul = { k: 0, tug: 0.6, ...catchOf(this.trap.night, nightOf(this.day, this.hour)) }; this.emit('haul');
+    const c = catchOf(this.trap.night, nightOf(this.day, this.hour)); this.haul = EEL.begin(c.kgs, c.light); this.lx = W.TRAP.wx; this.lz = W.TRAP.wz; this.emit('haul');
+  }
+  _haul(inp) {
+    const H = this.haul; this.timer += DT;
+    if (H.part === 'rope') {
+      if (inp.hit(PAD.CIR) && this.timer > 0.3) { this.mode = 'walk'; this.haul = null; this.emit('cancel'); return; }
+      const e = EEL.rope(H, inp.has(PAD.X), inp.hit(PAD.X), DT, this.rng); if (!e) return;
+      if (e !== 'up') { this.emit('eel', { do: e }); return; }
+      if (!H.kgs.length) { this.trap = null; this.haul = null; this.mode = 'walk'; this.emit('empty', { light: H.light }); return; }
+      EEL.take(H); this.emit('eel', { do: 'out' });
+    } else if (H.part === 'grip') {
+      const e = EEL.squeeze(H, inp.has(PAD.X), DT, this.rng); if (!e) return;
+      if (e === 'drop') { EEL.drop(H); this.emit('eel', { do: 'drop', way: H.grab.way }); } else if (e !== 'safe') this.emit('eel', { do: e }); else if (EEL.left(H)) { EEL.take(H); this.emit('eel', { do: 'one', left: EEL.left(H) }); } else this.boxed(H.kgs);
+    } else {
+      const B = H.grab, e = EEL.snatch(H, inp.hit(PAD.X) || inp.hit(PAD.CIR), DT); if (!e) return;
+      if (e === 'got') EEL.take(H); this.emit('eel', { do: e, grade: B.grade });
+    }
   }
   // Every eel goes into the keep box; from there, or straight from her hands, she can let it go.
   release(x, z, yaw, kg = this.eel.kg) { this.eel.box--; this.eel.free++; this.emit('released', { x, z, yaw, kg }); }
-  _haul(inp) {
-    const H = this.haul, pull = inp.has(PAD.X); this.timer += DT;
-    if (inp.hit(PAD.CIR) && this.timer > 0.3) { this.mode = 'walk'; this.haul = null; this.emit('cancel'); return; }
-    H.pull = pull;
-    // Something alive in there makes itself felt before it can be seen.
-    if (H.kg && H.k > 0.25 && (H.tug -= DT) < 0) { H.tug = 0.35 + this.rng.f() * 0.5; H.k = Math.max(0.2, H.k - 0.05); this.emit('tug', { x: W.TRAP.wx, z: W.TRAP.wz }); }
-    H.k = clamp(H.k + (pull ? DT / 2.4 : -DT / 4), 0, 1);
-    if (H.k < 1) return;
+  // Where the eel is on its way over the ground: from her feet to the edge of the water.
+  crawl() {
+    const T = W.TRAP, d = dist(this.x, this.z, T.wx, T.wz), ux = (T.wx - this.x) / d, uz = (T.wz - this.z) / d; let far = 0.8; while (far < 5 && W.shoreDist(this.x + ux * far, this.z + uz * far) > 0.1) far += 0.05;
+    const q = 0.75 + Math.max(0.3, far - 0.75) * this.haul.grab.p; return { x: this.x + ux * q, z: this.z + uz * q, d: q, yaw: angTo(ux, uz) };
+  }
+  // All of them into the keep box. The biggest was the last one, so it is still in her hands.
+  boxed(kgs) {
     this.trap = null; this.haul = null; this.timer = 0;
-    if (!H.kg) { this.mode = 'walk'; this.emit('empty', { light: H.light }); return; }
-    const old = this.eel, cm = lengthOf(byId.eel, H.kg), best = !old || H.kg > old.kg;
-    this.eel = { n: (old ? old.n : 0) + 1, kg: best ? H.kg : old.kg, cm: best ? cm : old.cm, day: best ? this.day : old.day, hour: best ? this.hour : old.hour, box: (old ? old.box : 0) + 1, free: old ? old.free : 0 };
-    this.caught = { id: 'eel', kg: H.kg, cm, first: !old, best, old: old ? old.kg : 0, time: 0 };
+    const old = this.eel, kg = kgs[kgs.length - 1], n = kgs.length, cm = lengthOf(byId.eel, kg), best = !old || kg > old.kg;
+    this.eel = { n: (old ? old.n : 0) + n, kg: best ? kg : old.kg, cm: best ? cm : old.cm, day: best ? this.day : old.day, hour: best ? this.hour : old.hour, box: (old ? old.box : 0) + n, free: old ? old.free : 0 };
+    this.caught = { id: 'eel', kg, cm, first: !old, best, old: old ? old.kg : 0, time: 0, more: n - 1 };
     this.mode = 'caught'; this.emit('caught', this.caught);
   }
 

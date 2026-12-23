@@ -26,6 +26,14 @@ export class Bot {
     sim.lure = LURES.findIndex((l) => l.id === p.lure);
   }
 
+  // The eel trap, by somebody who reads the words on the screen: `slow` is how long that takes, in ticks.
+  static eel(sim, slow = 8) {
+    const H = sim.haul, m = sim.eelBot || (sim.eelBot = { seen: [], was: 0 }), key = H ? (H.part === 'rope' ? H.st : H.part === 'grip' ? H.grip.say || (H.grip.v < H.grip.c ? 'up' : 'down') : 'grab') : ''; m.seen.push(key); if (m.seen.length > slow + 1) m.seen.shift();
+    if (!H) return 0; const k = m.seen[0]; let hold;
+    if (H.part === 'grab') hold = H.grab.fall <= 0 && Math.abs(H.grab.t - H.grab.meet) < 0.05 + slow * 0.015; else if (H.part === 'rope') hold = k === 'calm' || k === 'slack'; else hold = k === 'up' || k === -1;
+    m.was = hold ? PAD.X : 0; return m.was;
+  }
+
   pad(sim) {
     this.t++;
     const r = this.rng, sk = this.skill;

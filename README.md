@@ -18,9 +18,10 @@ Address: https://a403.space/tarn/
 | □ | Z, Shift, J | Run, row hard | Cancel the cast |
 | △ | V, I | Cycle active quests: which fish, where, when, bait | Change view |
 | L1, R1 | Q, E | Change lure | |
+| Select | M | Map | Map |
 | Start | Enter, Esc | Pause | Pause |
 
-L1+L2+R1+R2+Start+Select resets the console (Q, 1, E, 3, Enter, Backspace). Phones get an on-screen pad.
+L1+L2+R1+R2+Start+Select resets the console (Q, 1, E, 3, Enter, M). Phones get an on-screen pad.
 
 ## Commands
 

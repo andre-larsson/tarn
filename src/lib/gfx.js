@@ -171,6 +171,14 @@ export class Gfx {
     }
   }
 
+  // A piece of such a background as a polygon, so that it can turn: four corners, top left, top right, bottom left, bottom right.
+  cutout(vx, clut, x, y, w, h, C, color, { z = 0, sec = OT.HUD } = {}) {
+    if (!this.room(9)) return;
+    const at = vx + (x >> 1), page = at >> 6, u = ((at - (page << 6)) << 1) + (x & 1), R = this.ram, q = this.pp, xy = (c) => ((c[0] & 0xffff) | c[1] << 16) >>> 0; let p = q + 1;
+    R[p++] = (0x2c000000 | color) >>> 0; R[p++] = xy(C[0]); R[p++] = (clut << 16 | y << 8 | u) >>> 0; R[p++] = xy(C[1]); R[p++] = ((page | 1 << 7) << 16 | y << 8 | (u + w)) >>> 0; R[p++] = xy(C[2]); R[p++] = (y + h) << 8 | u; R[p++] = xy(C[3]); R[p++] = (y + h) << 8 | (u + w);
+    this.add(sec, z, p - q - 1);
+  }
+
   // Part of an 8-bit background that was uploaded at VRAM column `vx`. A texture
   // page reaches 256 texels across, so wide pieces are split at the page edge.
   backdrop(vx, clut, x, y, w, h, { color = 0x808080, sec = OT.SKY, z = 15, at: shift = 0 } = {}) {   // `at` moves it sideways on the screen

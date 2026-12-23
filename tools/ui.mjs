@@ -16,6 +16,7 @@ import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import * as S from '../src/game/screens.js';
 import { Feast, FeastPage, feastPages, invitation, unpackFeast } from '../src/game/feast.js';
 import { Sim } from '../src/game/sim.js';
+import { begin, take, drop } from '../src/game/eel.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { SPECIES, byId, lengthOf } from '../src/game/species.js';
 import { SPOTS } from '../src/game/cabin-data.js';
@@ -88,9 +89,15 @@ for (const box of [1, 3]) add(`keep box, ${box}`, (G) => { const [s, p] = lake(G
 add('keep box, walking up to it', (G) => { const [s, p] = lake(G); s.eel = EEL; s.x = KEEP.x; s.z = 0.7; s.yaw = 0; s.near = 'keep'; p.place(); freeze(s); });
 for (const day of [1, 2, 3, 9, 16, 26]) add(`eel trap, day ${day}`, (G) => { const [, p] = trap(G, { day }); G.frame(0); G.overlay(new S.TrapPage(G, p)); }, { n: 20 });
 add('eel trap, walking up to it', (G) => { const [s] = trap(G); freeze(s); }); add('eel trap, ready to lift', (G) => { const [s] = trap(G, { day: 3, hour: 7 }); s.trap = { night: 2, told: 1 }; freeze(s); });
-for (const hour of [5.3, 12]) add(`eel trap, hauling ${hour}h`, (G) => { const [s] = trap(G, { day: 3, hour }); s.trap = { night: 2, told: 1 }; s.mode = 'haul'; s.haul = { k: 0.8, kg: 1.2, tug: 9, light: 0, pull: true }; freeze(s); });
+for (const hour of [5.3, 12]) add(`eel trap, hauling ${hour}h`, (G) => { const [s] = trap(G, { day: 3, hour }); s.trap = { night: 2, told: 1 }; s.mode = 'haul'; s.haul = { ...begin([0.9, 1, 1.2], 0), k: 0.6, pull: true }; freeze(s); });
+const rope = (n, o, was) => add(`eel trap, ${n}`, (G) => { const [s, p] = trap(G, { day: 3, hour: 7 }); s.trap = { night: 2, told: 1 }; s.mode = 'haul'; const H = s.haul = begin([0.9, 1, 1.2], 0); Object.assign(H, { k: 0.6 }, o); if (was) was(H, s, p); freeze(s); });
+rope('it pulls', { st: 'warn' }); rope('it takes the rope', { st: 'tug', slid: true }); rope('wait', { st: 'tug' }); rope('now', { st: 'slack' });
+for (const [n, v, say] of [['good', 0.42, 0], ['too tight', 0.8, 1], ['too loose', 0.1, -1]]) rope(`grip, ${n}`, { k: 1, at: say ? 1 : 0 }, (H) => { take(H); Object.assign(H.grip, { t: 2, v, say, way: say, slip: say ? 0.5 : 0, calm: 0.4 }); });
+for (const t of [0.4, 1.2]) rope(`on the ground ${t}`, { k: 1 }, (H) => { take(H); H.grip.way = 1; drop(H); Object.assign(H.grab, { fall: 0, t, p: 0.4 }); });
+const supper = (G, eel) => { const s = new Sim(5); s.log = LOG(SPECIES.map((x) => x.id)); s.flags = { seenCabin: 1, invited: 1 }; s.eel = eel; return s; };
+for (const f of [42, 80]) add(`feast, the photograph ${f}`, (G) => { const F = new Feast(G, supper(G, EEL), 0, () => {}); F.t = 1; F.at = F.pages.findIndex((p) => p[2] === 'fall'); F.show('table'); F.k = 1; F.shown = 200; F.fall = f - 6; set(G, F); }, { n: 6 });
 add('eel trap, empty', (G) => { const [s, p] = trap(G, { day: 2, hour: 7 }); freeze(s); p.say('Empty. The moon was out, and they stayed down.', 1e6); });
-for (const first of [true, false]) add(`catch, eel ${first ? 'first' : 'again'}`, (G) => { const [s, p] = trap(G, { day: 3, hour: 6 }); s.eel = EEL; s.mode = 'caught'; s.caught = { id: 'eel', kg: 0.94, cm: 80, first, best: first, old: 1, time: 0 }; G.trophy(p); }, { n: 60 });
+for (const first of [true, false]) add(`catch, eel ${first ? 'first' : 'again'}`, (G) => { const [s, p] = trap(G, { day: 3, hour: 6 }); s.eel = EEL; s.mode = 'caught'; s.caught = { id: 'eel', kg: 0.94, cm: 80, first, best: first, old: 1, time: 0, more: first ? 0 : 2 }; G.trophy(p); }, { n: 60 });
 for (const e of [null, EEL]) add(`logbook, eel ${e ? 'caught' : 'not yet'}`, (G) => { const [m] = lake(G); m.eel = e; G.frame(0); G.overlay(new S.Logbook(G, m, 8)); }, { n: 20 });
 for (const [i, s] of SPECIES.entries()) add(`logbook, ${s.name}`, (G) => { const [m] = lake(G, 'perch', { log: i % 2 ? [] : SPECIES.map((x) => x.id) }); G.frame(0); G.overlay(new S.Logbook(G, m, i)); }, { n: 20 });
 add('logbook, saved', (G) => { const [m] = lake(G); G.frame(0); const l = new S.Logbook(G, m); G.overlay(l); l.saved = 30; l.ok = true; const st = l.step; l.step = (i) => { st.call(l, i); l.saved = 30; }; }, { n: 20 });
@@ -107,9 +114,8 @@ for (const mode of ['arm', 'vram']) add(`workshop, ${mode}`, (G) => { lake(G); c
 add('timing bars', (G) => { const [s] = lake(G); freeze(s); G.meter = true; }); add('demo', (G) => { set(G, new S.Demo(G)); }, { n: 24 });
 for (let i = 0; i < 4; i++) add(`ending ${i + 1}`, (G) => { const [m] = lake(G, 'berta', { log: SPECIES.map((x) => x.id) }); const e = new S.Ending(G, m); e.at = i; e.n = 1e4; set(G, e); }, { n: 24 });
 add('credits', (G) => { const [m] = lake(G, 'berta', { log: SPECIES.map((x) => x.id) }); const e = new S.Credits(G, m); e.t = 330; set(G, e); }, { n: 24 });
-const supper = (G, eel) => { const s = new Sim(5); s.log = LOG(SPECIES.map((x) => x.id)); s.flags = { seenCabin: 1, invited: 1 }; s.eel = eel; return s; };
 for (const [n, eel] of [['no eel', null], ['one in the box', EEL], ['let go', { ...EEL, box: 0 }]]) { add(`invitation, ${n}`, (G) => { const c = room(G); c.say(invitation(supper(G, eel))); c.msg.at = n === 'no eel' ? 1 : 2; c.msg.n = 1e4; }, { n: 12 }); add(`lay the table, ${n}`, (G) => { const c = room(G); G.frame(0); G.overlay(new FeastPage(G, supper(G, eel))); c.force = true; }, { n: 12 }); }
-for (const served of [false, true]) feastPages(supper(null, EEL), served).forEach(([pic], i) => add(`feast ${served ? 'with' : 'without'} eel, ${i + 1} ${pic}`, (G) => { const f = new Feast(G, supper(G, EEL), served, () => {}); f.t = 1; f.at = i; f.show(pic); f.k = 1; f.shown = 200; f.n = 1e4; set(G, f); }, { n: 6 }));
+for (const served of [0, 1, 3]) feastPages(supper(null, EEL), served).forEach(([pic], i) => add(`feast with ${served} eels, ${i + 1} ${pic}`, (G) => { const f = new Feast(G, supper(G, EEL), served, () => {}); f.t = 1; f.at = i; f.show(pic); f.k = 1; f.shown = 200; f.n = 1e4; set(G, f); }, { n: 6 }));
 
 const lum = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
 // Runs a state to its last frame, with or without letters, and returns the picture.
