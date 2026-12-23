@@ -19,7 +19,8 @@ import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, Map
 import { Sim, REEL, BENCH, HOUR } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
-import { SPECIES, byId, biting, nextPage } from '../src/game/species.js';
+import { SPECIES, byId, bodyOf, biting, nextPage } from '../src/game/species.js';
+import { FISH as FISHES } from '../src/game/actor.js';
 import { CAMS, SPOTS, SOLID, camFor } from '../src/game/cabin-data.js';
 import { night, catchOf, moonAt, forecast } from '../src/game/night.js';
 import { TRAP, KEEP, BENCHES, RADIUS, CABIN, SOLIDS, NETDRY, inside, solidAt, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
@@ -121,6 +122,41 @@ await test('biting: green fills quickly, nearly right fills slowly, a short mist
   assert.ok(best.good && !best.tip && best.i > 0.8, `${best.i}`); assert.ok(slow.good && slow.tip === 'Better faster' && slow.i > 0.6 && slow.i < best.i, `${slow.i} ${slow.tip}`); assert.ok(deep.good); assert.ok(!bad.good && bad.why === 'Too fast' && bad.i < 0.5); assert.equal(oops.i, 0.5, 'a short mistake');
   for (const b of [PAD.CIR, PAD.X]) { const s = new Sim(2); Bot.stand(s, 'perch'); s.catches = 3; s.mode = 'water'; s.lx = s.x + 12; s.lz = s.z; s.ly = 1; const f = s.makeFish(byId.perch, s.lx, s.lz, 3); s.fish = [f]; s.startBite(f); assert.ok(s.bite.window >= 1.7); s.prev = PAD.X; for (let i = 0; i < 42; i++) s.step(PAD.X); assert.equal(s.mode, 'bite', 'still time after 1.4 s, and holding the reel is not a strike'); s.step(0); s.step(b); assert.equal(s.mode, 'fight'); }
 });
+await test('the strike: rings that meet, four ways to hit them, and no press by accident', () => {
+  const at = (when, o = {}) => { const s = new Sim(2); Bot.stand(s, 'perch'); s.catches = o.catches ?? 3; s.mode = 'water'; s.lx = s.x + 12; s.lz = s.z; s.ly = 1; const f = s.makeFish(byId.perch, s.lx, s.lz, 3); s.fish = [f]; s.startBite(f); const b = s.bite, t = when(b); s.events.length = 0; while (s.mode === 'bite' && b.t < t - 0.02) s.step(0); s.step(o.pad || PAD.CIR); return [s, b, s.events.find((e) => e.t === 'hooked')]; };
+  const [p, , hp] = at((b) => b.meet), [g, , hg] = at((b) => b.meet - 0.22), [e, , he] = at((b) => b.meet - 0.5), [l, , hl] = at((b) => b.meet + 0.5);
+  assert.deepEqual([hp, hg, he, hl].map((h) => h.grade), [3, 2, 1, 1]); assert.ok(!he.late && hl.late); assert.ok(p.fight.hold > g.fight.hold && g.fight.hold > e.fight.hold && e.fight.hold === l.fight.hold && e.fight.hold > 0.6, 'every strike hooks it');
+  assert.ok(p.fight.S < g.fight.S && p.fight.st === 'rest', 'a perfect one stuns it'); assert.equal(at((b) => b.meet, { pad: PAD.X })[2].grade, 3, 'the reel button does it too');
+  assert.equal(at(() => 0.1)[0].mode, 'bite', 'a press meant for the lure does not count'); assert.ok(at((b) => b.meet, { catches: 0 })[1].meet > at((b) => b.meet)[1].meet * 1.4, 'more time for the first fish');
+});
+await test('fish keep to the water: chasing, biting, fighting and in the net, from places all round the lake', () => {
+  const sunk = (f) => { const b = bodyOf(f.sp, f.kg), a = f.yaw * Math.PI / 2048; let d = f.y + b.belly * 0.7 + ground(f.x, f.z); for (const e of [-0.76, 0.76]) d = Math.max(d, f.y + b.belly * 0.2 + ground(f.x + Math.sin(a) * e * b.long, f.z + Math.cos(a) * e * b.long)); return d; };
+  for (const f of SPECIES) assert.ok(Math.abs(bodyOf(f, f.kg[2]).belly / bodyOf(f, f.kg[2]).long - FISHES[f.id].H / FISHES[f.id].len) < 0.01, `${f.id} is as tall as it is drawn`);
+  let nets = 0, n = 0, deep = 0;
+  for (let k = 0; k < 160; k++) {
+    const q = new Rng(k * 13 + 7), f0 = SPECIES[k % 8], s = new Sim(k * 31 + 5), b = new Bot(new Rng(k * 7 + 1), 0.6, f0.id); let ok = false; Bot.stand(s, f0.id);
+    for (let t = 0; t < 60 && !ok; t++) { const i = q.range(0, 64), a = i / 64 * Math.PI * 2, r = RADIUS[Math.floor(i) & 63] + q.range(0.4, 5), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!s.canStand(x, z)) continue; s.x = x; s.z = z; s.yaw = (Math.round(Math.atan2(-x, -z) * 2048 / Math.PI) + q.range(-500, 500)) & 4095; ok = s.waterAhead(); }
+    const L = q.range(5, 19), fx = Math.sin(s.yaw * Math.PI / 2048), fz = Math.cos(s.yaw * Math.PI / 2048); Object.assign(s, { mode: 'water', timer: 1, lx: s.x + fx * L, lz: s.z + fz * L, ly: 0.5, lv: 0, pace: 0, spawnIn: 1e9, twitchT: 9, stillT: 0, sinceMove: 9, catches: 1 }); if (depthAt(s.lx, s.lz) < 0.6) continue;
+    const f = s.makeFish(f0, s.lx + fx, s.lz + fz, depthAt(s.lx, s.lz)); s.fish = [f]; if (k & 1) s.startFight(f, 1); else Object.assign(f, { st: 'follow', good: true, why: '', i: 0.6 });
+    for (let t = 0; t < 30 * 90 && !['walk', 'ready', 'caught', 'lost'].includes(s.mode); t++) {
+      if (s.mode === 'water' && t < 200) f.i = Math.min(f.i, 0.9); const was = s.mode; s.step(s.mode === 'water' ? PAD.X : b.pad(s)); s.events.length = 0; if (!['water', 'bite', 'fight', 'land'].includes(s.mode) || (s.fight && s.fight.st === 'jump')) continue;
+      n++; assert.ok(ground(f.x, f.z) < -0.1, `${f0.id} on land, ${s.mode}`); assert.ok(Number.isFinite(f.y)); if (sunk(f) > 0.03) deep++; if (s.mode === 'land' && was === 'fight') { nets++; assert.ok(Math.hypot(f.x - s.x, f.z - s.z) < 9.8, 'within reach'); }
+    }
+  }
+  assert.ok(nets > 60 && n > 20000, `${nets} ${n}`); assert.ok(deep < n * 0.004, `in the bed ${deep} of ${n}`);
+  // On the exact lines between two wedges, too, the bed has a depth.
+  for (let k = 0; k < 64; k++) for (let r = 0; r < 60; r += 0.37) assert.ok(Number.isFinite(ground(Math.cos(k / 32 * Math.PI) * r, Math.sin(k / 32 * Math.PI) * r))); for (let x = -50; x < 50; x += 0.5) for (const z of [0, 1e-15, -1e-15]) assert.ok(Number.isFinite(ground(x, z)));
+});
+await test('the reel: her hand is on the handle, it turns and sounds as fast as she reels, and it stops', () => {
+  const G = new Game({ assets: { cabin, feast }, store: memory() }), s = new Sim(3); while (G.snd.loadNext()); Bot.stand(s, 'perch'); const p = new Play(G, s); G.go(p, true); G.fadeK = 0; p.place(); const m = p.angler, bed = (k) => (G.snd.loops[k] ? G.snd.loops[k].to : 0), run = (pad, n) => { const a = []; for (let i = 0; i < n; i++) { const c = m.crank; G.frame(typeof pad === 'function' ? pad(i) : pad); a.push((m.crank - c) & 4095); } return a.slice(n >> 1).reduce((x, y) => x + y, 0) / (n - (n >> 1)); };
+  for (let i = 0; i < 20; i++) G.frame(0); Object.assign(s, { mode: 'water', timer: 1, lx: s.x + 24, lz: s.z, ly: 1, fish: [], spawnIn: 1e9, twitchT: 9, stillT: 0, sinceMove: 9, lv: 0, pace: 0 });
+  for (const under of [true, false]) { p.under = under; s.lx = s.x + 24; const none = run(0, 40); assert.equal(none, 0); assert.equal(bed('reel'), 0); const slow = run((i) => (i % 10 < 4 ? PAD.X : 0), 60), fast = run(PAD.X, 40); assert.ok(fast > slow * 1.4 && slow > 60, `${slow} ${fast}`); assert.ok(bed('reel') > 0.4, 'heard under water too'); assert.equal(p.isUnder, under); }
+  // The hand meets the handle, whatever she does with her body.
+  const w = matrix(); for (let i = 0; i < 40; i++) { G.frame(PAD.X); rotMatrix(0, m.yaw, 0, w); const k = m.knob(w, m.pose); assert.ok(Math.hypot(...k.map((v, j) => v - m.handL[j])) < 7, `${k} ${m.handL}`); }
+  G.overlay(new Tackle(G, s)); assert.equal(bed('reel'), 0, 'silent behind a menu'); G.closeOverlay();
+  // The line only sings while it runs out. It used to go on for the rest of the day.
+  s.startFight(s.makeFish(byId.pike, s.lx, s.lz, 3), 1); G.frame(0); G.frame(0); assert.ok(bed('drag') > 0.3); for (let i = 0; i < 60; i++) { Object.assign(s.fight, { st: 'rest', t: 9 }); G.frame(0); G.tick(); G.tick(); } assert.ok(!G.spu.voices.some((v) => v.on && v.sample.name === 'drag'), 'silent again');
+});
 await test('reeling: one button, held for fast and tapped for slow, and a tired fish comes in faster', () => {
   const out = () => { const s = new Sim(3); Bot.stand(s, 'perch'); s.catches = 3; Object.assign(s, { mode: 'water', timer: 1, lx: s.x + 24, lz: s.z, ly: 1, fish: [], spawnIn: 1e9, twitchT: 9, stillT: 0, sinceMove: 9 }); return s; };
   const run = (pad, secs = 4) => { const s = out(); let lo = 9, hi = 0; for (let i = 0; i < 30 * secs; i++) { s.step(pad(i / 30)); if (i > 75) { lo = Math.min(lo, s.pace); hi = Math.max(hi, s.pace); } } return [lo, hi]; };
@@ -155,7 +191,7 @@ await test('bench: an hour goes by in about a second, and any button gets her up
 await test('benches: one near every fishing spot, she sits on it, and gets up when something new bites', () => {
   assert.equal(BENCHES.length, 4); for (const id of Object.keys(PLAN)) { const s = new Sim(1); Bot.stand(s, id); assert.ok(BENCHES.some((b) => Math.hypot(b.x - s.x, b.z - s.z) < 17), id); }
   for (const b of BENCHES) {
-    const s = new Sim(1); for (const id of FISH) if (id !== 'zander') s.log[id] = { n: 1 }; s.hour = 11; s.x = b.x - Math.sin(b.yaw * Math.PI / 2048); s.z = b.z - Math.cos(b.yaw * Math.PI / 2048); assert.equal(s.spot(), 'bench'); s.step(PAD.CIR); assert.equal(s.mode, 'sit'); assert.ok(s.x === b.x && s.z === b.z); assert.ok(s.waterAhead(), 'it faces the lake');
+    const s = new Sim(1); for (const id of FISH) if (id !== 'zander') s.log[id] = { n: 1 }; s.hour = 11; s.x = b.x - Math.sin(b.yaw * Math.PI / 2048); s.z = b.z - Math.cos(b.yaw * Math.PI / 2048); assert.equal(s.spot(), 'bench'); s.step(PAD.CIR); assert.equal(s.mode, 'sit'); assert.ok(s.x === b.x && s.z === b.z); assert.ok(s.waterAhead([8, 12, 16]), 'it faces the lake');
     s.events.length = 0; let t = 0; while (s.mode === 'sit' && t < 900) { s.step(0); t++; } assert.ok(s.hour > 15 && s.hour < 16.1, `up at ${s.hour}`); assert.ok(t < 30 * 7); assert.deepEqual(s.events.map((e) => e.t), ['stand', 'biting']); assert.equal(s.events[1].s.id, 'zander'); assert.ok(solidAt(s.x, s.z) === 0 && s.canStand(s.x, s.z), 'on her feet beside it');
     s.sit(); for (let i = 0; i < 60; i++) s.step(0); assert.equal(s.mode, 'sit', 'she may stay for longer');
   }
@@ -177,7 +213,7 @@ await test('the river: trout bite where it runs out, not perch, and the river it
   }
   const all = Object.fromEntries(SPECIES.map((f) => [f.id, { n: 1 }])), w = (log) => { const s = new Sim(1, { log }); s.hour = 10; Bot.stand(s, 'perch'); return s.placeWeights(s.x + 14, s.z, 'spinner')[P]; }; assert.equal(w(all), w({}), 'with a full book nothing keeps back');
   const s = new Sim(1), B = BRIDGES[1]; s.x = B.a[0] + B.ux * B.len / 2; s.z = B.a[1] + B.uz * B.len / 2; const out = Math.round(Math.atan2(s.x, s.z) * 2048 / Math.PI) & 4095, press = () => { s.mode = 'walk'; s.events.length = 0; s.step(0); s.events.length = 0; s.step(PAD.X); return s.events.find((e) => e.t === 'nowater' || e.t === 'ready'); };
-  s.yaw = out; assert.deepEqual(press(), { t: 'nowater', shallow: true }); s.yaw = (out + 2048) & 4095; assert.equal(press().t, 'ready', 'the other way is the lake'); s.x = -44; s.z = 0; s.yaw = 3072; assert.deepEqual(press(), { t: 'nowater', shallow: false });
+  s.yaw = out; assert.deepEqual(press(), { t: 'nowater', shallow: true, far: false }); s.yaw = (out + 2048) & 4095; assert.equal(press().t, 'ready', 'the other way is the lake'); s.x = -44; s.z = 0; s.yaw = 3072; assert.deepEqual(press(), { t: 'nowater', shallow: false, far: false }); s.yaw = 1024; s.x = -RADIUS[32] - 9; s.z = -2; assert.deepEqual(press(), { t: 'nowater', shallow: false, far: true }, 'too far back to land a fish');
   const [x, z] = at(18, 9), c = new Sim(1); [c.x, c.z] = at(20.5, 4); Object.assign(c, { mode: 'cast', timer: 0, castT: 0.5, castFrom: [c.x, c.z], tx: x, tz: z }); for (let k = 0; k < 40 && c.mode === 'cast'; k++) c.step(0); assert.equal(c.events.find((e) => e.t === 'land').shallow, true, 'a cast into the river');
 });
 await test('active quests: one button goes through every fish that can be caught, with where, what and when', () => {

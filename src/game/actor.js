@@ -103,6 +103,9 @@ export const BODY = {};
   BODY.shin = new Loft().tube([[-4, 9, 9.5], [14, 10, 10.5], [46, 8, 8.5]], 6, { tex: C, uv: [0, 48, 16, 16], capColor: rgb(50, 58, 38) }).tube([[42, 8, 11, 2], [50, 9, 16, 6], [54, 9, 17, 6]], 6, { color: rgb(52, 60, 40) }).done();
 }
 
+// The reel, with its axis along the rod, and a bail that shows how fast it spins.
+BODY.reel = new Loft().tube([[-9, 4, 4], [-7, 8, 8], [-1, 8, 8]], 8, { color: rgb(66, 70, 82) }).tube([[-1, 5, 5], [5, 5, 5]], 8, { color: rgb(196, 170, 96), cap: false }).tube([[5, 8, 8], [8, 6, 6]], 8, { color: rgb(176, 180, 190) }).tube([[-7, 2, 2, 0, 10], [7, 2, 2, 0, 10]], 4, { color: rgb(236, 200, 110) }).done();
+
 // Poses: joint angles in 4096ths of a turn. Key frames only; the game steps
 // through them at 15 a second, half the frame rate, like most of its time.
 // [hipY, lean, twist, headX, headY, lUpX, lUpZ, lLow, rUpX, rUpZ, rLow, lTh, lSh, rTh, rSh, rodX, rodZ]
@@ -116,16 +119,24 @@ const P = {
   ready: [[3, 40, -120, 0, 120, -420, 40, -620, -260, -120, -760, -60, 60, 120, 60, 420, 0]],
   windup: [[4, -60, -300, 20, 260, -760, 60, -900, -900, -220, -980, -60, 90, 160, 90, 1240, 0]],
   throw: [[4, 120, -80, -20, 60, -700, 40, -420, -760, -100, -300, -160, 60, 220, 60, 40, 0]],
-  hold: [[2, 40, -60, 20, 60, -430, 30, -640, -330, -130, -700, -80, 70, 110, 70, 330, 0]],
+  hold: [[2, 40, -400, 20, 320, -430, 30, -640, -350, 50, -950, -80, 70, 110, 70, 680, 0]],
   strike: [[4, -160, -160, 40, 120, -700, 40, -800, -700, -160, -900, -200, 120, 260, 160, 900, 0]],
-  fight: [[6, -90, -80, 40, 60, -560, 30, -720, -440, -130, -820, -180, 160, 220, 200, 560, 0]],
+  fight: [[6, -90, -300, 40, 220, -560, 30, -720, -300, 50, -1000, -180, 160, 220, 200, 740, 0]],
   trophy: [[0, -30, 0, -30, 0, -620, -60, -560, -620, 60, -560, 0, 20, 0, 20, 0, 0]],
   net: [[14, 300, 0, -60, 0, -700, 60, -120, -300, -90, -760, -380, 520, 160, 420, 700, 0]],
   sit: [[34, 60, 0, 0, 0, -260, 60, -700, -260, -60, -700, -900, 900, -900, 900, 420, 0]],
 };
 export const POSES = P;
 
+const S0 = [0, 0, 0], R = matrix();
+// Turns a matrix so that its own downward axis points along `y`, a unit vector, and is `long` times as long.
+function along(m, y, long) {
+  const f = [m.m[2], m.m[5], m.m[8]], q = (f[0] * y[0] + f[1] * y[1] + f[2] * y[2]), z = f.map((v, i) => v - q * y[i]), n = Math.hypot(...z) || 1; for (let i = 0; i < 3; i++) z[i] /= n;
+  const x = [y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]];
+  for (let i = 0; i < 3; i++) { m.m[i * 3] = Math.round(x[i] * 4096); m.m[i * 3 + 1] = Math.round(y[i] * long * 4096); m.m[i * 3 + 2] = Math.round(z[i] * 4096); }
+}
 const L = matrix(), A = matrix(), B = matrix(), D = matrix(), W = matrix(), V = matrix();
+const UPPER = 34, FORE = 42, CRANK = 11;          // elbow and hand along the arm; the handle of the reel, a good deal too long
 const HIP = 107;                                  // hip height above the soles, units
 export const HEIGHT = 230;
 const TABLE = 640;                                // slots in her own sorting table, one unit each
@@ -136,13 +147,15 @@ export class Angler {
     this.pose = P.idle[0].slice(); this.target = P.idle[0];
     this.anim = 'idle'; this.at = 0; this.tick = 0;
     this.rodTip = [0, 0, 0]; this.hand = [0, 0, 0]; this.handL = [0, 0, 0];
-    this.reel = 0; this.bend = 0; this.bendX = 0; this.showRod = true; this.speed = 0;
+    this.crank = 0; this.grip = 0; this.bend = 0; this.bendX = 0; this.showRod = true; this.speed = 0;
   }
   play(name) { if (this.anim !== name) { this.anim = name; this.at = 0; } }
 
   // Runs at the game tick (30 Hz); poses advance every second tick.
   step(lean = 0, side = 0) {
     this.tick++;
+    // Her left hand goes to the handle when there is a lure out, and comes back.
+    this.grip += ((this.anim === 'hold' || this.anim === 'fight' || this.anim === 'strike' ? 1 : 0) - this.grip) * 0.25;
     if (this.tick & 1) return;
     const seq = P[this.anim];
     const rate = this.anim === 'walk' ? this.speed : this.anim === 'idle' ? 0.05 : 0.5;
@@ -183,20 +196,46 @@ export class Angler {
     const head = joint(chest, 0, -62, 0, -p[3], p[4], 0, D);
     put(BODY.neck, head); head.t[1] -= 6;
     put(BODY.head, head); put(BODY.hat, head, 8); put(BODY.hair, head, 7);
-    const arm = (s, ux, uz, lo) => {
-      put(BODY.upperArm, joint(chest, s * 24, -46, 0, -ux, 0, uz, A), 7);
-      put(BODY.foreArm, joint(A, 0, 34, 0, -lo, 0, 0, B), 4);
-      return B;
+    const arm = (s, ux, uz, lo, hand) => {
+      joint(chest, s * 24, -46, 0, -ux, 0, uz, A); joint(A, 0, UPPER, 0, -lo, 0, 0, B); applyMatrix(B, 0, FORE, 0, hand);
+      if (s < 0 && this.grip > 0.02 && this.showRod && !o.mirror) this.toHandle(W, p, hand);
+      put(BODY.upperArm, A, 7); put(BODY.foreArm, B, 4);
     };
-    let lx = p[5], ll = p[7];
-    if (this.reel) { lx += (rsin(this.reel) * 70) >> 12; ll += (rcos(this.reel) * 90) >> 12; }
-    const l = arm(-1, lx, p[6], ll);
-    applyMatrix(l, 0, 42, 0, this.handL);
-    const r = arm(1, p[8], p[9], p[10]);
-    applyMatrix(r, 0, 42, 0, this.hand);
+    arm(1, p[8], p[9], p[10], this.hand);
+    arm(-1, p[5], p[6], p[7], this.handL);
+    if (this.showRod && !o.mirror) this.reel(W, p, put);
     this.rod(sc, W, p, { sec: opt.sec, bias: own ? -4 : o.bias || 0, shift: opt.shift });
     if (o.inside) o.inside();
     if (own) g.closeTable(((o.depth === undefined ? mid : o.depth) >> 4) + (o.bias || 0));
+  }
+
+  // A point beside the rod in her right hand: to the right of it, along it and under it.
+  byRod(W, p, x, along, under) {
+    const c = rcos(1024 - p[15]) / 4096, s = rsin(1024 - p[15]) / 4096, y = under * c - along * s, z = along * c + under * s, m = W.m, h = this.hand;
+    return [h[0] + (m[0] * x + m[2] * z) / 4096, h[1] + (m[4] * y) / 4096, h[2] + (m[6] * x + m[8] * z) / 4096];
+  }
+  knob(W, p) { return this.byRod(W, p, -14, 4 + (rcos(this.crank) * CRANK) / 4096, 12 + (rsin(this.crank) * CRANK) / 4096); }
+
+  // The left arm, bent so that the hand is on the handle. The pose says which way
+  // the elbow points; two bones and a triangle do the rest. The sleeves give a
+  // little when it is far away. A and B are the matrices of the arm.
+  toHandle(W, p, hand) {
+    const k = this.knob(W, p), S = A.t, T = [0, 1, 2].map((i) => hand[i] + (k[i] - hand[i]) * this.grip), u = T.map((v, i) => v - S[i]);
+    const far = Math.hypot(...u) || 1, give = Math.max(1, Math.min(1.25, far / (UPPER + FORE - 2))), up = UPPER * give, fore = FORE * give, d = Math.max(12, Math.min(up + fore - 1, far)); for (let i = 0; i < 3; i++) u[i] /= far;
+    const a = (d * d + up * up - fore * fore) / (2 * d), h = Math.sqrt(Math.max(0, up * up - a * a));
+    const e = [B.t[0] - S[0] - W.m[0] / 200, B.t[1] - S[1], B.t[2] - S[2] - W.m[6] / 200], q = e[0] * u[0] + e[1] * u[1] + e[2] * u[2], v = e.map((w, i) => w - q * u[i]), n = Math.hypot(...v) || 1;
+    const E = S0.map((_, i) => S[i] + u[i] * a + (v[i] / n) * h);
+    along(A, E.map((w, i) => (w - S[i]) / up), give); for (let i = 0; i < 3; i++) { hand[i] = Math.round(S[i] + u[i] * d); B.t[i] = Math.round(E[i]); }
+    for (let i = 0; i < 9; i++) B.m[i] = A.m[i]; along(B, E.map((w, i) => (hand[i] - w) / fore), give);
+  }
+
+  reel(W, p, put) {
+    const c = this.byRod(W, p, 0, 4, 12), up = this.byRod(W, p, 0, 0, 0).map((v, i) => (this.byRod(W, p, 0, 1, 0)[i] - v)), spin = this.crank * 4;
+    // Along the rod, and turned round it four times for every turn of the handle.
+    const x = W.m[0] / 4096, z = W.m[6] / 4096, co = rcos(spin) / 4096, si = rsin(spin) / 4096, w = [up[1] * z, up[2] * x - up[0] * z, -up[1] * x];
+    [[x * co + w[0] * si, w[1] * si, z * co + w[2] * si], up, [w[0] * co - x * si, w[1] * co, w[2] * co - z * si]].forEach((col, k) => { for (let i = 0; i < 3; i++) R.m[i * 3 + k] = Math.round(col[i] * 4096); });
+    for (let i = 0; i < 3; i++) R.t[i] = Math.round(c[i]);
+    put(BODY.reel, R, 5);
   }
 
   // The rod: a cork handle, then sections that each bend a little more.
@@ -223,10 +262,10 @@ export class Angler {
       if (i < 5) g.line3([pts[i][0], pts[i][1] + 2, pts[i][2]], [pts[i + 1][0], pts[i + 1][1] + 2, pts[i + 1][2]], tc(c), o);
       if (i < 2) g.line3([pts[i][0] + 2, pts[i][1], pts[i][2]], [pts[i + 1][0] + 2, pts[i + 1][1], pts[i + 1][2]], tc(c), o);
     }
-    // Reel: a dark box under the handle.
-    const q = pts[0], s = 5;
-    g.line3([q[0] - s, q[1] + 8, q[2]], [q[0] + s, q[1] + 8, q[2]], rgb(60, 62, 70), o);
-    g.line3([q[0] - s, q[1] + 11, q[2]], [q[0] + s, q[1] + 11, q[2]], rgb(150, 152, 160), o);
+    // The foot of the reel, and its handle.
+    const at = (...q) => this.byRod(W, p, ...q).map(Math.round), k = this.knob(W, p).map(Math.round), hub = at(-14, 4, 12), steel = rgb(210, 214, 222), near = { ...o, bias: opt.bias - 9 };
+    g.line3(at(0, 4, 0), at(0, 4, 8), rgb(60, 62, 70), o); g.line3(at(-7, 4, 12), hub, steel, near);
+    for (const j of [0, 1, 2]) g.line3([hub[0], hub[1] + j, hub[2]], [k[0], k[1] + j, k[2]], steel, near);
   }
 }
 

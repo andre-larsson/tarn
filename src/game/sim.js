@@ -4,7 +4,7 @@
 
 import { rsin, rcos } from '../hw/gte.js';
 import { Rng } from './rng.js';
-import { SPECIES, LURES, byId, lengthOf, biting } from './species.js';
+import { SPECIES, LURES, byId, lengthOf, bodyOf, biting } from './species.js';
 import { weatherAt, nightOf, catchOf } from './night.js';
 import * as W from './world.js';
 
@@ -14,6 +14,8 @@ export const HOUR = 45;                         // seconds of play per hour on t
 export const BENCH = 40;                        // how much faster time goes by when she sits down
 export const REEL = 1.4;                        // metres of line per second with the button held
 export const TIRED = 0.45, SLACK = 14, TIGHT = 70, RED = 88;     // strength under which it can be netted; pull on the line, of 100
+export const PERFECT = 0.1, GOOD = 0.3;           // seconds from the moment the two rings meet, for a strike
+const WET = 0.1;                                // metres of water over the middle of a fish, at the least
 const TIP = 1.2;                                // metres from the angler to the rod tip
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const dist = (ax, az, bx, bz) => Math.sqrt((ax - bx) ** 2 + (az - bz) ** 2);
@@ -134,7 +136,7 @@ export class Sim {
       return;
     }
     if (inp.hit(PAD.X)) {
-      if (!this.waterAhead()) { this.emit('nowater', { shallow: this.shallowAhead() }); return; }
+      if (!this.waterAhead()) { this.emit('nowater', { shallow: this.shallowAhead(), far: this.waterAhead([8, 12, 16]) }); return; }
       if (this.stock[this.L.id] <= 0) { this.emit('nolure'); return; }
       this.mode = 'ready'; this.held = false; this.aim = 0; this.speed = 0; this.timer = 0; this.emit('ready');
     }
@@ -152,8 +154,9 @@ export class Sim {
   // The river and the outlet are water too, but far too shallow to fish.
   shallows(x, z) { return W.shoreDist(x, z) > -0.4 && W.wet(W.wedge(x, z)); }
   shallowAhead() { return [3, 5, 8, 12].some((r) => this.shallows(this.x + (rsin(this.yaw) * r) / 4096, this.z + (rcos(this.yaw) * r) / 4096)); }
-  waterAhead() {                                // open water somewhere in front?
-    for (const r of [8, 12, 16]) if (W.shoreDist(this.x + (rsin(this.yaw) * r) / 4096, this.z + (rcos(this.yaw) * r) / 4096) < -0.8) return true;
+  // Open water in front of her, and near enough to bring a fish ashore from it?
+  waterAhead(reach = [4, 5.5, 7]) {
+    for (const r of reach) if (W.shoreDist(this.x + (rsin(this.yaw) * r) / 4096, this.z + (rcos(this.yaw) * r) / 4096) < -0.8) return true;
     return false;
   }
   nextLure(d) {
@@ -279,7 +282,7 @@ export class Sim {
     }
     if (this.jerk > 0) { this.jerk -= DT; this.lx += ux * 1.9 * DT; this.lz += uz * 1.9 * DT; this.ly -= 1.1 * DT; }
     // Each lure finds its own depth.
-    const bottom = Math.max(0.15, dep - 0.12);
+    const bottom = Math.max(0.06, dep - 0.12);
     if (worm) { const h = Math.min(bottom, 2.3); this.ly += (h - this.ly) * 0.05; if (this.reeling) this.ly += (0.3 - this.ly) * 0.1; }
     else if (this.lv > 0.25) {
       const to = L.id === 'jig' ? Math.max(0.4, bottom - 0.25) : Math.min(bottom, L.run / Math.max(0.6, this.pace / 1.2));
@@ -314,15 +317,23 @@ export class Sim {
     return { id: ++this.fishId, sp, kg: Math.round(kg * 100) / 100, x, z, y: clamp(dep * zone, 0.3, dep - 0.2), yaw: this.rng.int(4096), v: 0.4, st: 'cruise', i: this.rng.range(0.34, 0.55), t: 0, ph: this.rng.int(4096), side: this.rng.f() < 0.5 ? -1 : 1 };
   }
 
+  // How deep the middle of a fish can be at a place, so that its belly, nose and
+  // tail stay off the bed. Under WET it has no business being there.
+  room(f, x, z, yaw = f.yaw) {
+    const b = f.body || (f.body = bodyOf(f.sp, f.kg)), ex = (rsin(yaw) * b.long * 0.9) / 4096, ez = (rcos(yaw) * b.long * 0.9) / 4096;
+    return Math.min(W.depthAt(x, z) - b.belly, Math.min(W.depthAt(x + ex, z + ez), W.depthAt(x - ex, z - ez)) - b.belly * 0.5) - 0.03;
+  }
+
   swim(f, tx, ty, tz, v, agility = 90) {
     const want = angTo(tx - f.x, tz - f.z), d = turn(f.yaw, want);
     f.yaw = (f.yaw + clamp(d, -agility, agility)) & 4095;
     f.bend = clamp(d, -500, 500);
     f.v += (v - f.v) * 0.12;
-    f.x += (rsin(f.yaw) * f.v * DT) / 4096; f.z += (rcos(f.yaw) * f.v * DT) / 4096;
-    const dep = W.depthAt(f.x, f.z);
+    const nx = f.x + (rsin(f.yaw) * f.v * DT) / 4096, nz = f.z + (rcos(f.yaw) * f.v * DT) / 4096, to = this.room(f, nx, nz);
+    if (to >= WET || to >= this.room(f, f.x, f.z)) { f.x = nx; f.z = nz; } else f.yaw = (f.yaw + (f.side || 1) * 260) & 4095;      // too shallow: turn away
+    const low = Math.max(WET, this.room(f, f.x, f.z));
     f.y += clamp(ty - f.y, -0.9, 0.9) * DT * 1.6;
-    f.y = clamp(f.y, 0.22, Math.max(0.25, dep - 0.15));
+    f.y = clamp(f.y, Math.min(0.22, low), low);
     f.ph = (f.ph + 90 + f.v * 260) & 4095;
   }
 
@@ -370,7 +381,7 @@ export class Sim {
       }
     }
     this.fish = this.fish.filter((f) => !(f.st === 'leave' && f.t > 3.5));
-    if (d < TIP + 1.5) { this.mode = 'ready'; this.timer = 0; this.held = true; this.fish = []; this.emit('back'); return; }
+    if (d < TIP + 1.5 || W.shoreDist(this.lx, this.lz) > -0.35) { this.mode = 'ready'; this.timer = 0; this.held = true; this.fish = []; this.emit('back'); return; }
     if (inp.hit(PAD.TRI)) this.emit('view');
   }
 
@@ -379,7 +390,8 @@ export class Sim {
     const worm = this.L.id === 'worm';
     f.st = 'bite'; f.t = 0;
     // A lure is felt at once. A worm is tasted a few times first.
-    this.bite = { f, nibbles: worm ? 1 + this.rng.int(3) : 0, t: 0, open: !worm, window: (worm ? 2 : 1.7) * (this.catches ? 1 : 1.5), next: this.rng.range(0.4, 0.9), dip: 0, reeled: 0 };
+    const window = (worm ? 2 : 1.7) * (this.catches ? 1 : 1.5);
+    this.bite = { f, nibbles: worm ? 1 + this.rng.int(3) : 0, t: 0, open: !worm, window, meet: window / 2, next: this.rng.range(0.4, 0.9), dip: 0, reeled: 0 };
     this.fish = this.fish.filter((o) => o === f);
     this.mode = 'bite';
     this.emit(worm ? 'nibble' : 'bite', { f });
@@ -389,7 +401,9 @@ export class Sim {
     const b = this.bite, f = b.f;
     b.t += DT;
     b.dip = Math.max(0, b.dip - DT * 3);
-    f.x = this.lx; f.z = this.lz; f.y = this.ly; f.ph = (f.ph + 500) & 4095;
+    // It holds the lure where it can swim, and takes it along out of the shallows.
+    if (this.room(f, this.lx, this.lz) >= WET) { f.x = this.lx; f.z = this.lz; } else { this.lx = f.x; this.lz = f.z; }
+    f.y = this.ly = Math.min(this.ly, Math.max(WET, this.room(f, f.x, f.z))); f.ph = (f.ph + 500) & 4095;
     if (inp.has(PAD.X)) b.reeled += DT;
     if (!b.open) {
       if (this.cancelCast(inp)) return;
@@ -403,7 +417,12 @@ export class Sim {
     }
     b.dip = 1;
     // The strike button, a pull back, or a new press on the reel: all of them lift the rod.
-    if (inp.hit(PAD.CIR | PAD.X) || (inp.y < -0.5 && !this.wasDown)) { this.startFight(f, clamp(1.15 - (b.t / b.window) * 0.55, 0.55, 1)); return; }
+    // Any of them hooks the fish. When the rings meet it is hooked best, and the shock tires it.
+    // The first moment does not count: that press was meant for the lure.
+    if (b.t > 0.2 && (inp.hit(PAD.CIR | PAD.X) || (inp.y < -0.5 && !this.wasDown))) {
+      const off = Math.abs(b.t - b.meet), grade = off <= PERFECT ? 3 : off <= GOOD ? 2 : 1;
+      this.startFight(f, [0, 0.72, 0.95, 1.1][grade], grade, b.t > b.meet); return;
+    }
     this.wasDown = inp.y < -0.5;
     if (b.t > b.window) {
       // Reeling through a bite sometimes hooks the fish by itself, badly.
@@ -421,16 +440,17 @@ export class Sim {
   }
 
   // --- The fight -------------------------------------------------------------------------
-  startFight(f, hold) {
+  startFight(f, hold, grade = 0, late = false) {
     const sp = f.sp;
     this.bite = null; this.mode = 'fight'; this.timer = 0;
     this.fish = [f]; f.st = 'hooked';
     this.fight = {
       f, hold, T: 45, S: 1, P: Math.min(96, (26 + 29 * Math.pow(f.kg, 0.4)) * sp.pull), strain: 0, slack: 0,
       d: Math.max(5, dist(this.lx, this.lz, this.x, this.z)), a: angTo(this.lx - this.x, this.lz - this.z), dir: this.rng.f() < 0.5 ? -1 : 1,
-      st: 'run', t: this.rng.range(1, 1.8), jumpY: 0, jumps: 0, last: false, time: 0, maxT: 0, counter: false,
+      st: 'run', t: this.rng.range(1, 1.8), jumpY: 0, jumps: 0, last: false, time: 0, maxT: 0, counter: false, near: 2.9, flip: 0,
     };
-    this.emit('hooked', { f, hold });
+    if (grade === 3) Object.assign(this.fight, { S: 0.85, st: 'rest', t: 1.2 });
+    this.emit('hooked', { f, hold, grade, late });
   }
 
   _fight(inp) {
@@ -460,13 +480,21 @@ export class Sim {
     F.maxT = Math.max(F.maxT, F.T);
 
     // Line in, line out.
-    const heavy = f.kg / (f.kg + 7), spent = clamp((0.65 - F.S) / 0.45, 0, 1), ease = 0.7 + 0.3 * clamp((F.d - 4) / 7, 0, 1);
+    const heavy = f.kg / (f.kg + 7), spent = clamp((0.65 - F.S) / 0.45, 0, 1), ease = 0.7 + 0.3 * clamp((F.d - F.near - 1.1) / 7, 0, 1);
     F.wind = reel * (2.1 + 2.9 * spent) * (1 - heavy * 0.45) * ease;       // a tired fish comes in fast, a little slower over the last metres
     let dv = 0;
     if (run) dv = sp.speed * (0.45 + 0.55 * F.S) * (reel ? 0.4 : 1) * (F.counter ? 0.55 : 1) - reel * 0.5 - F.wind * 0.4 * spent;
     else if (!jump) dv = -F.wind - (pull ? 0.35 : 0) + 0.05;
-    F.d += dv * DT;
-    F.a = (F.a + Math.round(F.dir * (run ? 13 : 3) * (F.counter ? 0.45 : 1) * (12 / Math.max(8, F.d)))) & 4095;
+    // It stays where the water carries it: it stops at the edge, slides along it
+    // to the nearest place in front of her, and turns round before a shore.
+    const room = (a, d) => this.room(f, this.x + (rsin(a) * d) / 4096, this.z + (rcos(a) * d) / 4096, a), ok = (a, d) => { const to = room(a, d); return to >= WET || to >= room(F.a, F.d); };
+    const back = () => { if (run && F.flip <= 0) { F.dir = -F.dir; F.flip = 0.6; } };
+    F.flip -= DT;
+    if (ok(F.a, F.d + dv * DT)) F.d += dv * DT; else if (dv > 0) back(); else { const l = room(F.a - 40, F.d), q = room(F.a + 40, F.d); if (Math.abs(l - q) > 0.004) F.a = (F.a + (q > l ? 10 : -10)) & 4095; }
+    const na = (F.a + Math.round(F.dir * (run ? 13 : 3) * (F.counter ? 0.45 : 1) * (12 / Math.max(8, F.d)))) & 4095;
+    if (ok(na, F.d)) F.a = na; else if (run && F.d < 12 && ok(na, F.d + 0.06)) { F.a = na; F.d += 0.06; } else back();
+    // How near she can get it along this line.
+    F.near = 2.9; if (F.d < 14) { let n = F.d; while (n - 0.15 >= 2.9 && room(F.a, n - 0.15) >= WET) n -= 0.15; F.near = n - 0.15 < 2.9 ? 2.9 : n; }
 
     // Tiring it out: steady pressure, and leaning against its runs.
     const big = 0.5 + 0.27 * Math.pow(f.kg, 0.68);
@@ -482,27 +510,24 @@ export class Sim {
     }
 
     // Where that puts the fish.
-    const deepAt = (d) => { const x = this.x + (rsin(F.a) * d) / 4096, z = this.z + (rcos(F.a) * d) / 4096; return [x, z, W.shoreDist(x, z)]; };
-    let [x, z, sd] = deepAt(F.d);
-    if (sd > -0.7) {                                                // shore: turn it round
-      if (F.d > 6) { F.dir = -F.dir; F.a = (F.a + F.dir * 60) & 4095; if (run) F.d -= 1.5 * DT; [x, z] = deepAt(F.d); }
-    }
+    const x = this.x + (rsin(F.a) * F.d) / 4096, z = this.z + (rcos(F.a) * F.d) / 4096;
     const ox = f.x, oz = f.z;
     f.x = x; f.z = z;
-    const dep = Math.max(0.4, W.depthAt(x, z)), ty = rise || jump ? 0.1 : run ? Math.min(dep - 0.2, 0.7 + F.S * 1.6) : 0.5;
+    const ty = rise || jump ? 0.1 : run ? 0.7 + F.S * 1.6 : 0.5;
     f.y += (ty - f.y) * 0.08;
     const mv = angTo(f.x - ox + (rsin(F.a + F.dir * 700) * 0.01) / 4096, f.z - oz + (rcos(F.a + F.dir * 700) * 0.01) / 4096);
     f.yaw = (f.yaw + clamp(turn(f.yaw, run ? mv : (F.a + 2048) & 4095), -160, 160)) & 4095;
     f.ph = (f.ph + (run ? 620 : 260)) & 4095;
+    f.y = Math.min(f.y, Math.max(WET, this.room(f, x, z)));
     this.lx = f.x; this.lz = f.z; this.ly = f.y;
 
     if (F.strain >= 1) return this.lose('The line snapped', true);
     if (F.d > 62) return this.lose('It took all the line', true);
     if (F.hold <= 0) return this.lose(F.slack > 1 ? 'Slack line. It spat the hook' : 'It shook the hook', false);
     // At your feet: one last dash if there is any fight left in it, then the net.
-    if (F.d < 5 && !F.last && F.S > 0.12) { F.last = true; F.st = 'run'; F.t = 1.1 + F.S; F.S = Math.max(F.S, 0.3); this.emit('dash', { f }); }
+    if (F.d < F.near + 2.1 && !F.last && F.S > 0.12) { F.last = true; F.st = 'run'; F.t = 1.1 + F.S; F.S = Math.max(F.S, 0.3); this.emit('dash', { f }); }
     if (F.d < 2.9) F.d = 2.9;
-    F.net = F.d < 3.6 && F.st !== 'run' && F.S < TIRED;
+    F.net = F.d < F.near + 0.7 && F.near < 9 && F.st !== 'run' && F.S < TIRED;
     if (F.net && inp.hit(PAD.CIR)) { this.mode = 'land'; this.timer = 0; this.emit('net', { f }); }
     if (inp.hit(PAD.TRI)) this.emit('view');
   }

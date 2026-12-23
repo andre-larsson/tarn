@@ -67,6 +67,8 @@ const DEFS = {
   plop: [16000, 0, E.hit, false, (r) => { const a = make(3360, (i) => { const t = i / r; return Math.sin(TAU * (260 * t + 1500 * t * t)) * Math.exp(-t * 24); }); return mixIn(a, env(lp(noise(2400), 0.4), 0.002, 0.035, r), 0.5); }, 0.85],
   tick: [16000, 0, E.hit, false, (r) => env(mixIn(bp(noise(420), 2600, 5, r), make(420, (i) => Math.sin((TAU * 1900 * i) / r)), 0.3), 0.0003, 0.004, r), 0.6],
   drag: [16000, 0, E.fast, true, (r) => { const n = 28 * 60, a = new Float64Array(n), p = n / 12; for (let k = 0; k < 12; k++) for (let i = 0; i < 90; i++) a[(Math.round(k * p) + i) % n] += (Math.sin((TAU * 2350 * i) / r) + nz() * 0.5) * Math.exp(-i / 22); return a; }, 0.6],
+  // Turning the reel: ten clicks of the ratchet over the hum of the gears. The pitch follows the hand.
+  reel: [16000, 0, E.fast, true, (r) => { const n = 28 * 200, a = loopNoise(n, (x) => bp(x, 640, 2.5, r)).map((v) => v * 0.5); for (let k = 0; k < 10; k++) for (let i = 0; i < 170; i++) a[(Math.round((k * n) / 10) + i) % n] += (Math.sin((TAU * 2100 * i) / r) + 0.6 * Math.sin((TAU * 3370 * i) / r) + nz() * 0.5) * Math.exp(-i / 34) * (k & 1 ? 0.7 : 1); return a; }, 0.7],
   creak: [11025, 0, E.hit, false, (r) => { let ph = 0; return make(3080, (i, t) => { ph += (150 + 130 * t + 40 * Math.sin(t * 30)) / r; return ((ph % 1) < 0.12 ? 1 : -0.13) * Math.sin(Math.PI * t); }); }, 0.5],
   snap: [22050, 0, E.hit, false, (r) => mixIn(env(noise(1960), 0.0002, 0.008, r), make(1960, (i) => Math.sin(TAU * (1900 * i / r - 12000 * (i / r) ** 2)) * Math.exp(-i / 260)), 0.8), 0.95],
   thud: [11025, 0, E.hit, false, (r) => mixIn(make(1680, (i) => Math.sin(TAU * (88 * i / r)) * Math.exp(-i / 380)), env(lp(noise(900), 0.3), 0.001, 0.02, r), 0.7), 0.9],
@@ -216,7 +218,7 @@ export class Sound {
     this.frame++;
     this.duck += (this.duckTo - this.duck) * 0.04;
     for (const [name, l] of Object.entries(this.loops)) {
-      l.vol += (l.to - l.vol) * 0.06;
+      l.vol += (l.to - l.vol) * (name === 'reel' ? 0.35 : name === 'drag' ? 0.2 : 0.06);      // the reel stops when the hand does
       if (l.vol > 0.004 && (!l.v || !l.v.on || l.v.sample !== this.S[name])) l.v = this.S[name] ? this.spu.key(this.S[name], { vol: 0, tag: 7, rev: false }) : null;
       if (l.v && l.v.on && l.v.sample === this.S[name]) {
         l.v.vl = l.vol * Math.min(1, 1 - l.pan); l.v.vr = l.vol * Math.min(1, 1 + l.pan);

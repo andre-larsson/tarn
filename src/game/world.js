@@ -99,7 +99,7 @@ function onFold(x, z, i, n, oi, on, ii, inn, h0, h1, h2, h3) {
   const ax = SPX[i] * oi, az = SPZ[i] * oi, bx = SPX[n] * inn, bz = SPZ[n] * inn;      // the fold: outer i to inner n
   const side = (px, pz) => (bx - ax) * (pz - az) - (bz - az) * (px - ax);
   const cx = SPX[n] * on, cz = SPZ[n] * on, s = side(x, z), sc = side(cx, cz);
-  const outer = s * sc >= 0, px = outer ? cx : SPX[i] * ii, pz = outer ? cz : SPZ[i] * ii, hp = outer ? h1 : h2;
+  const outer = s * sc >= 0 || !ii, px = outer ? cx : SPX[i] * ii, pz = outer ? cz : SPZ[i] * ii, hp = outer ? h1 : h2;
   const w = s / side(px, pz), dx = bx - ax, dz = bz - az;                              // weight of the third corner
   const v = ((x - ax - (px - ax) * w) * dx + (z - az - (pz - az) * w) * dz) / (dx * dx + dz * dz);
   return h0 + (h3 - h0) * v + (hp - h0) * w;

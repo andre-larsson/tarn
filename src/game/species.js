@@ -77,6 +77,9 @@ export const EEL = {
 };
 export const PAGES = [...SPECIES, EEL];
 export const byId = Object.fromEntries(PAGES.map((s) => [s.id, s]));
+// Half its length and half its height in metres, as large as it is drawn under water.
+const TALL = { perch: 0.484, roach: 0.484, bream: 0.501, tench: 0.491, trout: 0.407, pike: 0.29, zander: 0.372, berta: 0.345 };
+export const bodyOf = (sp, kg) => { const long = lengthOf(sp, kg) * 1.45 / 200; return { long, belly: long * TALL[sp.id] }; };
 export const lengthOf = (s, kg) => Math.round(s.cm * Math.cbrt(kg) * (s.id === 'berta' ? 1.02 : 1));
 
 // The missing pages, and those of them that can be filled at this hour.

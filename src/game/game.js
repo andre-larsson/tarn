@@ -53,7 +53,7 @@ export class Game {
   overlay(o) {
     // The picture behind a menu, taken once more without the gauges on it.
     if (!this.over.length && !(this.screen instanceof Cabin)) { this.hideHud = true; this.g.begin(); this.screen.draw(); this.g.end({ clear: false }); this.hideHud = false; this.g.snapshot(); }
-    this.over.push(o); this.snd.duckTo = 0.55;
+    this.over.push(o); this.snd.duckTo = 0.55; for (const l of ['reel', 'drag']) this.snd.bed(l, 0);          // nobody is reeling behind a menu
   }
   // The button that closed a page must not reach the lake as well.
   closeOverlay(all) { if (this.screen && this.screen.sim) this.screen.sim.prev = 0xffff; if (all) this.over = []; else this.over.pop(); if (!this.over.length) { this.snd.duckTo = 1; this.prev = -1; } if (this.screen) this.screen.force = true; this.fresh = true; }

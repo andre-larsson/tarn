@@ -46,8 +46,9 @@ export class Bot {
         return p;
       }
       case 'bite':
-        if (!sim.bite.open) { this.react = 0; return r.f() < 0.004 * (1 - sk) ? PAD.CIR : 0; }
+        if (!sim.bite.open) { this.react = 0; this.aim = 0; return r.f() < 0.004 * (1 - sk) ? PAD.CIR : 0; }
         this.react++;
+        if (this.style === 'reader') { if (!this.aim) this.aim = sim.bite.meet + (r.f() + r.f() - 1) * (0.1 + (1 - sk) * 0.7); if (sim.bite.t < Math.max(0.25, this.aim)) return 0; this.aim = 0; return PAD.CIR; }      // watches the rings
         return this.react > 6 + (1 - sk) * 14 + r.int(5) ? PAD.CIR : 0;
       case 'fight': {
         const F = sim.fight;

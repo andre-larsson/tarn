@@ -3,7 +3,7 @@
 
 import { TEX, FONT } from '../lib/tex.js';
 import { rgb } from '../lib/gfx.js';
-import { rsin } from '../hw/gte.js';
+import { rsin, rcos } from '../hw/gte.js';
 import { PAD } from './sim.js';
 
 export const COL = { text: 0x808080, dim: rgb(84, 90, 96), gold: rgb(150, 118, 60), hot: rgb(160, 84, 52), blue: rgb(84, 116, 150), green: rgb(84, 140, 84), dark: rgb(40, 44, 52), paper: rgb(140, 128, 104) };
@@ -43,6 +43,7 @@ export class UI {
     return w;
   }
 
+  bigWidth(name) { const c = this.cap(name); return c ? Math.max(28, this.width(c, true) + 14) : 26; }
   // The same button at twice the size, for the one moment that cannot wait.
   bigButton(name, x, y, z = 4) {
     const g = this.g, c = this.cap(name);
@@ -93,6 +94,24 @@ export class UI {
     const g = this.g, n = Math.max(0, Math.min(w, Math.round(w * v)));
     g.tile(x - 2, y - 2, w + 4, h + 4, rgb(120, 104, 72), { z: z + 3 }); for (const [a, b, c] of zones) g.tile(x + a, y - 1, b - a, h + 2, c, { z: z + 2 }); g.tile(x - 1, y - 1, w + 2, h + 2, back, { z: z + 2 });
     if (n) { g.grad(x, y, n, h, c0, c1, c0, c1, { z: z + 1 }); g.tile(x, y, n, 1, rgb(70, 70, 70), { semi: 2, z }); }
+  }
+
+  // A filled circle, and a ring with a certain thickness: twenty-four flat pieces.
+  disc(x, y, r, color, z) { this.ring(x, y, 0, r, color, z); }
+  ring(x, y, r0, r1, color, z, n = 24) {
+    const g = this.g, X = (r, i) => x + Math.round((rcos((i * 4096) / n) * r) / 4096), Y = (r, i) => y + Math.round((rsin((i * 4096) / n) * r) / 4096);
+    for (let i = 0; i < n; i++) { g.tri(X(r1, i), Y(r1, i), X(r1, i + 1), Y(r1, i + 1), X(r0, i), Y(r0, i), color, { z }); if (r0 > 0) g.tri(X(r1, i + 1), Y(r1, i + 1), X(r0, i + 1), Y(r0, i + 1), X(r0, i), Y(r0, i), color, { z }); }
+  }
+
+  // The reel, seen from the side of its handle. `turn` is where the handle is, `speed`
+  // 0 to 1 how fast it goes, `out` that the fish is pulling line off it.
+  reel(x, y, turn, speed, out) {
+    const g = this.g, c = out ? rgb(214, 116, 50) : speed > 0.05 ? rgb(210, 170, 80) : rgb(96, 104, 116), at = (r, a) => [x + Math.round((rcos(a) * r) / 4096), y + Math.round((rsin(a) * r) / 4096)];
+    this.disc(x, y, 12, rgb(30, 34, 42), 6); this.ring(x, y, 9, 12, c, 5);
+    for (let i = 0; i < 3; i++) { const a = (out ? -this.t * 420 : turn * 2) + i * 1365, p = at(8, a), q = at(3, a); g.line(q[0], q[1], p[0], p[1], rgb(120, 126, 138), { z: 5 }); }
+    // Behind a fast handle the last two places it was in are still there.
+    for (let k = speed > 0.35 ? 2 : 0; k >= 0; k--) { const [hx, hy] = at(17, turn - k * 330), v = [230, 120, 70][k], col = rgb(v, v, v * 0.94 | 0); for (const j of [0, 1]) { g.line(x + j, y, hx + j, hy, col, { z: 3 }); g.line(x, y + j, hx, hy + j, col, { z: 3 }); } g.tile(hx - 2, hy - 2, 5, 5, k ? rgb(v, v >> 1, v >> 2) : rgb(226, 104, 44), { z: k ? 3 : 2 }); }
+    this.disc(x, y, 3, rgb(220, 206, 160), 2);
   }
 
   // Darkens or brightens the whole picture. There is no alpha, so a fade
