@@ -12,10 +12,10 @@ const DT = 1 / 30, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const HULL = [[-1.9, 0.5], [-0.95, 0.62], [0, 0.64], [0.95, 0.54], [2.05, 0.1]];      // metres along the boat, and half as wide there
 export const PULL = 0.45;                        // the part of a stroke with the blades in the water
 export const REACH = 3.1, STEP = 2.55;           // from the middle line of the boat: pulls it in by the rope, or steps out of it
-// It leaks. `leak` is 0 to 1, and at 1 it goes down: out to the middle, three whole casts and home again
-// fit in with a minute to spare. The water stops rising while a fish is on the line.
-export const FILLS = 300, DRY = 0.06;            // seconds until it is full, and what is always left in the bottom
-export const WARN = [0.6, 0.85];
+// It leaks. `leak` is 0 to 1, and at 1 it goes down: out to the middle, three whole casts with a fast
+// lure and home again fit in, or two shorter ones with the slow jig. The water stops rising while a fish is on the line.
+export const FILLS = 150, DRY = 0.06;            // seconds until it is full, and what is always left in the bottom
+export const WARN = [0.5, 0.8];                  // the last one leaves 30 s, and from the middle it is 15 to land
 export const settle = (b) => 0.28 * (b.leak === undefined ? DRY : b.leak) ** 1.5 + (b.down || 0);      // metres deeper than an empty boat lies
 export const waterline = (b) => 0.11 + settle(b);                                                    // the lake outside, from the keel
 export const inboard = (b) => 0.05 + 0.34 * (b.leak === undefined ? DRY : b.leak);                    // the water inside, from the keel

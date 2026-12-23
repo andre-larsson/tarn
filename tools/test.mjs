@@ -236,12 +236,13 @@ await test('the boat: after a cast, a catch or a lost fish she is back at the oa
   const save = s.toSave(); assert.ok(!('boat' in save) && !('aboard' in save)); const n = new Sim(1, save); assert.deepEqual(n.boat, moored()); assert.ok(!n.aboard); s.aboard = false; s.sleepUntil(6); assert.deepEqual(s.boat, moored());
   assert.ok(ashore(moored(), (a, b) => s.canStand(a, b)), 'she can step out at the jetty');
 });
-await test('the boat leaks: three whole casts and the way there and back fit in, and it sinks if she stays for longer', () => {
-  const dry = () => { const s = new Sim(6); s.hour = 12; s.board(); s.lure = 3; return s; }, quiet = (s) => { s.spawnIn = 99; }, tapX = (s, k) => s.step(k % 12 < 5 ? PAD.X : 0);
-  // Out to the middle, three full casts with the slow lure and nothing on, and in to the nearest shore.
-  const cast = (s) => { for (let i = 0; i < 20; i++) s.step(0); s.step(PAD.X); for (let i = 0; i < 20; i++) s.step(0); while (s.mode !== 'charge' || s.power < 0.9) s.step(PAD.X); s.step(0); assert.equal(s.mode, 'cast'); while (s.mode === 'cast') s.step(0); for (let i = 0; i < 75; i++) { quiet(s); s.step(0); } for (let k = 0; s.mode === 'water' && k < 6000; k++) { quiet(s); tapX(s, k); } assert.equal(s.mode, 'ready'); s.step(PAD.CIR); assert.equal(s.mode, 'row'); };
-  const s = dry(); steer(s, HEART.x, HEART.z, 2, 2700, false); for (let k = 0; k < 3; k++) cast(s); assert.ok(s.boat.leak > WARN[0] && s.boat.leak < 0.8, `after three casts ${s.boat.leak.toFixed(2)}`); const stock = { ...s.stock };
-  for (let k = 0; k < 900 && !s.land; k++) steer(s, 0, -RADIUS[48] - 3, 1, 1, false); assert.ok(s.land && s.mode === 'row', 'home in time'); s.events.length = 0; s.step(0); s.step(PAD.CIR); assert.equal(s.mode, 'walk'); assert.equal(s.boat.leak, DRY); assert.ok(s.events.find((e) => e.t === 'ashore').full, 'she tips it out');
+await test('the boat leaks: three fast casts or two slow ones and the way there and back fit in, and it sinks if she stays for longer', () => {
+  const dry = () => { const s = new Sim(6); s.hour = 12; s.board(); s.lure = 3; return s; }, quiet = (s) => { s.spawnIn = 99; };
+  // Out to the middle, some casts with nothing on, and in to the nearest shore.
+  const cast = (s, power, duty) => { for (let i = 0; i < 20; i++) s.step(0); s.step(PAD.X); for (let i = 0; i < 20; i++) s.step(0); while (s.mode !== 'charge' || s.power < power) s.step(PAD.X); s.step(0); assert.equal(s.mode, 'cast'); while (s.mode === 'cast') s.step(0); for (let i = 0; i < 75; i++) { quiet(s); s.step(0); } for (let k = 0; s.mode === 'water' && k < 6000; k++) { quiet(s); s.step(k % 12 < duty ? PAD.X : 0); } assert.equal(s.mode, 'ready'); s.step(PAD.CIR); assert.equal(s.mode, 'row'); };
+  const stock = { ...new Sim(1).stock };
+  for (const [n, power, duty] of [[3, 0.9, 12], [2, 0.5, 5]]) { const s = dry(); steer(s, HEART.x, HEART.z, 2, 2700, false); for (let k = 0; k < n; k++) cast(s, power, duty); assert.ok(s.boat.leak > WARN[0] && s.boat.leak < 0.85, `after ${n} casts ${s.boat.leak.toFixed(2)}`);
+  for (let k = 0; k < 900 && !s.land; k++) steer(s, 0, -RADIUS[48] - 3, 1, 1, false); assert.ok(s.land && s.mode === 'row', 'home in time'); s.events.length = 0; s.step(0); s.step(PAD.CIR); assert.equal(s.mode, 'walk'); assert.equal(s.boat.leak, DRY); assert.ok(s.events.find((e) => e.t === 'ashore').full, 'she tips it out'); }
   // The last warning leaves time to reach land from the middle, without hurrying.
   const w = dry(); steer(w, HEART.x, HEART.z); w.boat.leak = WARN[1]; for (let k = 0; k < 2000 && !w.land && w.mode === 'row'; k++) steer(w, 0, -RADIUS[48] - 3, 1, 1, false); assert.ok(w.land, `sank at ${w.x.toFixed(0)},${w.z.toFixed(0)}`);
   // A fish on the line stops the clock.
