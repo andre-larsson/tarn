@@ -5,6 +5,7 @@ import { rsin, rcos } from '../hw/gte.js';
 import { TEX } from '../lib/tex.js';
 import { OT, rgb } from '../lib/gfx.js';
 import { envAt, envUnder } from './env.js';
+import { DAWN } from './night.js';
 import { Angler, drawFish, drawLure } from './actor.js';
 import { PAD } from './sim.js';
 import { byId, lengthOf, nextPage } from './species.js';
@@ -91,6 +92,10 @@ export class Play {
     switch (e.t) {
       case 'enter': G.door(true); break;
       case 'sit': S.fx('wood', { vol: 0.5 }); this.say('Time goes by. Any button to get up.', 150); this.sitYaw = 0; break;
+      case 'trap': S.fx('wood', { vol: 0.4 }); if (s.trap) this.say(s.hour < DAWN || s.hour > 17 ? 'It is in the water. Sleep, and lift it after dawn.' : 'It is in the water. It needs a night.', 120); else G.openTrap(); break;
+      case 'haul': S.fx('splash', { vol: 0.3 }); this.toastT = 0; break;
+      case 'tug': S.fx('drag', { vol: 0.35, pitch: 0.7 }); S.fx('splash', { vol: 0.45, pan: pan() }); this.splash(e.x, e.z, 0.5); this.shake = 4; G.rumble(0.8, 160); break;
+      case 'empty': S.fx('splash', { vol: 0.4 }); this.say(e.light > 0.3 ? 'Empty. The moon was out, and they stayed down.' : 'Empty. Not dark enough, and no rain.', 170); G.autosave(); break;
       case 'stand': this.force = true; this.toastT = 0; break;
       case 'nowater': S.fx('no'); this.say(W.shoreDist(s.x, s.z) > 14 && W.OPEN(W.wedge(s.x, s.z)) ? 'Too shallow here. The fish are in the lake.' : 'Face the water to cast.'); break;
       case 'nolure': S.fx('no'); this.say(`Out of ${s.L.id === 'worm' ? 'worms' : 'those'}. Get more in the house.`); break;
@@ -140,7 +145,7 @@ export class Play {
   animate() {
     const s = this.sim, m = this.angler, F = s.fight;
     m.x = s.x * M | 0; m.z = s.z * M | 0; m.y = -W.floorAt(s.x, s.z) * M | 0; m.yaw = s.yaw;
-    m.speed = 0; m.bend *= 0.7; m.bendX *= 0.7; m.showRod = s.mode !== 'caught' && s.mode !== 'sit';
+    m.speed = 0; m.bend *= 0.7; m.bendX *= 0.7; m.showRod = s.mode !== 'caught' && s.mode !== 'sit' && s.mode !== 'haul';
     let lean = 0, side = 0;
     if (this.strikeT > 0) { this.strikeT--; m.play('strike'); m.bend = 60; } else switch (s.mode) {
       case 'walk': if (Math.abs(s.speed) > 0.25) { m.speed = s.speed * 0.42; if (m.anim !== 'walk') m.at = 0; m.play('walk'); } else m.play('idle'); break;
@@ -152,6 +157,7 @@ export class Play {
       case 'fight': m.play('fight'); m.bend = F.T * 0.72 + ((s.ticks & 3) === 0 ? 3 : 0); lean = F.pull ? -160 : F.bow ? 260 : 0; side = F.side * 210; m.bendX = F.dir * F.T * 0.16;
         m.yaw = (m.yaw + clamp(wrapA(F.a - m.yaw), -4096, 4096)) & 4095; s.yaw = F.a; break;
       case 'land': m.play('net'); break;
+      case 'haul': m.play('net'); lean = s.haul.pull ? (rsin(s.ticks * 190) * 130) >> 12 : 0; break;
       case 'caught': m.play('trophy'); break;
       case 'sit': m.play('sit'); break;
       case 'lost': m.play('idle'); break;
@@ -201,6 +207,7 @@ export class Play {
         p = over(3.2, 2.3, 1.15); const k = jump ? 0.95 : 0.8;
         t = [s.x + (f.x - s.x) * k, jump ? 0.3 + F.jumpY * 0.7 : 0.45, s.z + (f.z - s.z) * k]; zoom = H0 + clamp((F.d - (jump ? 4 : 7)) * (jump ? 40 : 9), 0, jump ? 520 : 190); glide = 0.18; break;
       }
+      case 'haul': p = over(2.9, 2.5, 1.7); t = [s.x + (W.TRAP.wx - s.x) * 0.8, 0.45, s.z + (W.TRAP.wz - s.z) * 0.8]; break;
       case 'land': p = over(2.6, 2.5, 1.3); t = [s.x + fx * 1.6, y0 + 0.1, s.z + fz * 1.6]; break;
       case 'caught': { const v = a + 90 + Math.round(Math.sin(s.timer * 0.4) * 240); p = [s.x + sx(v) * 2.7, y0 + 1.5, s.z + cx(v) * 2.7]; t = [s.x + cx(v) * 0.62, y0 + 1.15, s.z - sx(v) * 0.62]; glide = 1; break; }
       case 'sit': this.sitYaw += 0.4; p = [s.x + 5.5 + Math.sin(this.sitYaw * 0.01) * 1.5, y0 + 2.6, s.z - 5.5]; t = [s.x + 2, y0 + 1.4, s.z + 4]; glide = 0.05; break;
@@ -241,7 +248,7 @@ export class Play {
 
   draw() {
     const { g, sc, sim: s, angler: m } = this, F = s.fight, w = s.weather();
-    let e = envAt(s.hour, w.cloud);
+    let e = envAt(s.hour, w.cloud, s.day);
     this.camera();
     if (this.isUnder) e = envUnder(e, -sc.cam.y / M);
     if (s.mode === 'caught') {                    // a flash on the camera: the first light comes from the lens
@@ -250,7 +257,7 @@ export class Play {
     }
     // Reeds step aside between the lens and whatever the player is looking at.
     sc.clearing = s.mode === 'walk' || s.mode === 'sit' ? null : [sc.cam.x, sc.cam.z, s.mode === 'caught' ? s.x * M : s.lx * M, s.mode === 'caught' ? s.z * M : s.lz * M, s.x * M, s.z * M];
-    sc.setEnv(e, this.force || s.mode === 'sit'); this.force = false;
+    sc.setEnv(e, this.force || s.mode === 'sit'); this.force = false; sc.trap = s.trap ? (s.haul ? s.haul.k : 0) : s.mode === 'caught' ? -2 : -1;      // -2: out of the picture, behind the catch
     g.gte.setMatrix(sc.cam.view);
     const inWater = s.mode === 'water' || s.mode === 'bite';
     if (this.isUnder) {
@@ -287,6 +294,7 @@ export class Play {
         if (F.st === 'jump') drawFish(sc, f.sp.id, fx, -F.jumpY * M | 0, fz, f.yaw, fishUnits(f.sp.id, f.kg, 1.6), { ph: f.ph * 2, amp: 260, pitch: Math.round((F.t / 0.85 - 0.5) * 1500), roll: (rsin(s.ticks * 260) >> 4), noFog: false });
         else { sc.flatQuad(TEX.shadow, fx, -2, fz, fishUnits(f.sp.id, f.kg, 0.7), rgb(56, 56, 56), OT.WATER, { semi: 3, rx: 26, ry: f.yaw, shift: 11, noFog: true }); if (s.ticks % 9 === 0) this.ring(f.x, f.z, F.st === 'run' ? 60 : 30); }
       } else for (const f of s.fish) if (f.st === 'follow' && this.sc.depthOf(f.x * M | 0, f.z * M | 0) < 14 * M) sc.flatQuad(TEX.shadow, f.x * M | 0, -2, f.z * M | 0, fishUnits(f.sp.id, f.kg, 0.6), rgb(40, 40, 40), OT.WATER, { semi: 3, rx: 18, ry: f.yaw, shift: 11, noFog: true });
+      if (s.haul && s.haul.kg && s.haul.k > 0.35) { const T = sc.trapAt(s.haul.k); drawFish(sc, 'eel', T.x, T.y + 14, T.z, T.ry + 1024 + (rsin(s.ticks * 300) >> 5), fishUnits('eel', s.haul.kg, 0.95), { ph: s.ticks * 420, amp: 190, fat: 1.6, noFog: true }); }
       if (s.mode === 'caught' && s.caught) this.held();
       this.effects(s);
     }
@@ -307,10 +315,10 @@ export class Play {
   }
 
   held() {                                        // the fish across her hands, still arguing
-    const g = this.g, s = this.sim, m = this.angler, c = s.caught, L = fishUnits(c.id, c.kg, 1.25), a = m.hand, b = m.handL;
+    const g = this.g, s = this.sim, m = this.angler, c = s.caught, eel = c.id === 'eel', L = fishUnits(c.id, c.kg, eel ? 0.86 : 1.25), a = m.hand, b = m.handL;
     const e = this.sc.env, back = e.back; e.back = [118, 118, 112];                 // she holds it up to the flash
-    const flap = s.timer < 1.6 ? 120 : 36, x = (a[0] + b[0]) >> 1, y = ((a[1] + b[1]) >> 1) - 8, z = (a[2] + b[2]) >> 1;
-    drawFish(this.sc, c.id, x + sx(m.yaw) * 8 | 0, y, z + cx(m.yaw) * 8 | 0, m.yaw + 1024, L, { ph: s.ticks * 260, amp: flap, bias: -3, noFog: true }); e.back = back;
+    const flap = eel ? 230 : s.timer < 1.6 ? 120 : 36, x = (a[0] + b[0]) >> 1, y = ((a[1] + b[1]) >> 1) - 8, z = (a[2] + b[2]) >> 1;
+    drawFish(this.sc, c.id, x + sx(m.yaw) * 8 | 0, y, z + cx(m.yaw) * 8 | 0, m.yaw + 1024, L, { ph: s.ticks * (eel ? 110 : 260), amp: flap, fat: eel ? 1.6 : 1, bias: -3, noFog: true }); e.back = back;
     // Where its nose and tail are on the screen, for the glints.
     g.gte.setMatrix(this.sc.cam.view); const end = (k) => (g.gte.point(x + (cx(m.yaw) * k * L / 2) | 0, y, z - (sx(m.yaw) * k * L / 2) | 0) ? [g.gte.x, g.gte.y] : null), n0 = end(-1), n1 = end(1);
     this.catchAt = n0 && n1 ? [...n0, ...n1] : null;
@@ -346,7 +354,7 @@ export class Play {
     if (s.mode === 'walk' || s.mode === 'ready' || this.lureT > 0) this.lureBox(L);
     const btn = [];
     switch (s.mode) {
-      case 'walk': if (s.waterAhead()) btn.push(['x', 'Cast']); if (s.near) btn.push(['o', s.near === 'cabin' ? 'Go in' : 'Sit down']); if (Math.abs(s.speed) > 0.3 && s.speed < 4) btn.push(['s', 'Run']); break;
+      case 'walk': if (s.waterAhead()) btn.push(['x', 'Cast']); if (s.near) btn.push(['o', s.near === 'cabin' ? 'Go in' : s.near === 'trap' ? (s.trapReady ? 'Lift the trap' : 'Eel trap') : 'Sit down']); if (Math.abs(s.speed) > 0.3 && s.speed < 4) btn.push(['s', 'Run']); break;
       case 'ready': btn.push(['x', 'Hold to cast'], [['left', 'right'], 'Aim'], ['o', 'Back']); break;
       case 'charge': {
         const x = 90, y = 200; ui.gauge(x, y, 140, 9, s.power, rgb(60, 150, 90), s.power > 0.93 ? rgb(255, 240, 150) : rgb(230, 170, 60)); g.tile(x + 130, y - 4, 2, 17, rgb(250, 240, 200), { z: 3 }); break;
@@ -359,6 +367,7 @@ export class Play {
         this.pace(s); this.interest(s); break;
       }
       case 'bite': if (s.bite.open) this.strike(s); break;
+      case 'haul': ui.gauge(90, 190, 140, 7, s.haul.k, rgb(90, 80, 56), rgb(206, 170, 96)); btn.push(['x', 'Hold to haul'], ['o', 'Back']); break;
       case 'fight': this.fightHud(F); break;
       default:
     }
@@ -430,7 +439,8 @@ export class Play {
 
 // What to do next, in two short lines.
 export function goal(s) {
-  if (s.log.berta) return null;
+  if (s.trapReady) return ['Next: the eel trap', 'Lift it at Gropahålet'];
+  if (s.log.berta) return s.eel ? null : s.trap ? ['Next: an eel', 'Sleep until morning'] : ['Next: an eel', 'Set the trap at Gropahålet'];
   if (s.entries >= 7 && !s.flags.red) return ['Next: the last page', 'Look at the photo in the house'];
   const n = nextPage(s); if (!n) return null;
   return [`Next: ${n.s.name}`, `${n.s.place}${n.now ? '' : ', ' + n.s.when}, ${n.s.use}`];

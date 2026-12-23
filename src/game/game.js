@@ -17,7 +17,7 @@ import { MemoryCard } from './memcard.js';
 import { Sim, PAD } from './sim.js';
 import { Play } from './play.js';
 import { Cabin } from './cabin.js';
-import { Boot, Title, Story, Door, Logbook, Tackle, Bed, Pause, Trophy, Ending, INTRO_TEXT, pageOf } from './screens.js';
+import { Boot, Title, Story, Door, Logbook, Tackle, TrapPage, Bed, Pause, Trophy, Ending, INTRO_TEXT, pageOf } from './screens.js';
 import * as W from './world.js';
 
 const VBLANK = { ntsc: 564480, pal: 677376 };
@@ -54,7 +54,8 @@ export class Game {
     if (!this.over.length && !(this.screen instanceof Cabin)) { this.hideHud = true; this.g.begin(); this.screen.draw(); this.g.end({ clear: false }); this.hideHud = false; this.g.snapshot(); }
     this.over.push(o); this.snd.duckTo = 0.55;
   }
-  closeOverlay(all) { if (all) this.over = []; else this.over.pop(); if (!this.over.length) { this.snd.duckTo = 1; this.prev = -1; } if (this.screen) this.screen.force = true; this.fresh = true; }
+  // The button that closed a page must not reach the lake as well.
+  closeOverlay(all) { if (this.screen && this.screen.sim) this.screen.sim.prev = 0xffff; if (all) this.over = []; else this.over.pop(); if (!this.over.length) { this.snd.duckTo = 1; this.prev = -1; } if (this.screen) this.screen.force = true; this.fresh = true; }
 
   newGame() { const sim = new Sim((this.seed * 7919 + this.t) | 0); this.go(new Story(this, INTRO_TEXT, () => this.go(new Play(this, sim)))); }
   startGame(save) { const sim = new Sim((this.seed * 7919 + this.t) | 0, save); this.sim = sim; this.go(new Cabin(this, sim)); }
@@ -67,6 +68,7 @@ export class Game {
   sleep(cabin, h) { cabin.sim.sleepUntil(h); this.autosave(cabin.sim); this.go(new Cabin(this, cabin.sim)); }
   openLogbook() { this.overlay(new Logbook(this, this.screen.sim, pageOf(this.screen.sim))); }
   openTackle() { this.overlay(new Tackle(this, this.screen.sim)); }
+  openTrap() { this.overlay(new TrapPage(this, this.screen)); }
   openBed(cabin) { this.overlay(new Bed(this, cabin)); }
   trophy(play) { this.over.push(new Trophy(this, play)); }
   ending(sim) { sim.flags.done = true; this.autosave(sim); this.go(new Ending(this, sim)); }

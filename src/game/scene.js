@@ -42,6 +42,19 @@ const reflFaces = W.WATERMESH.map((m) => ({ v: m.v, faces: m.faces.map((f) => ({
 const ripFaces = W.WATERMESH.map((m) => ({ v: m.v, faces: m.faces.map((f) => ({ i: f.i, tex: TEX.water, uv: new Array(8).fill(0), c: [0, 0, 0, 0], semi: 2, both: true, cuts: f.cuts, win: WATER_WIN })) }));
 const rayFaces = W.WATERMESH.map((m) => ({ v: m.v, faces: m.faces.map((f) => ({ i: f.i, tex: TEX.caustic, uv: new Array(8).fill(0), c: [0, 0, 0, 0], semi: 2, both: true, cuts: f.cuts, win: CAUSTIC_WIN })) }));
 
+// The moon as it stands in the month: all of it faintly, and the lit part in rows two
+// pixels high, because a sprite cannot be cut along a curve.
+export function drawMoon(g, x, y, phase, k = 1, o = {}) {
+  const c = (v) => rgb(v * 0.94 * k | 0, v * 0.97 * k | 0, v * k | 0), t = Math.cos(phase * Math.PI * 2);
+  g.sprite(TEX.moon, x - 16, y - 16, { semi: 2, color: c(phase === 0.5 ? 128 : 16), ...o }); if (phase === 0.5) return;
+  if (Math.abs(t) > 0.94) return;               // new: nothing of it is lit
+  for (let r = 0; r < 32; r += 2) {
+    const h = r - 15, q = 13.4 * 13.4 - h * h; if (q <= 0) continue;
+    const w = Math.sqrt(q), a = Math.round(16 + (phase < 0.5 ? w * t : -w)), b = Math.round(16 + (phase < 0.5 ? w : -w * t));
+    if (b > a) g.sprite(TEX.moon, x - 16 + a, y - 16 + r, { u: a, v: r, w: b - a, h: 2, semi: 2, color: c(128), ...o });
+  }
+}
+
 export class Scene {
   constructor(g) {
     this.g = g; this.cam = new Camera(); this.t = 0;
@@ -104,6 +117,19 @@ export class Scene {
     this.g.draw(model, MV, o);
   }
 
+  // --- The eel trap ------------------------------------------------------------
+  // `trap` is -1 while it dries on the bank, 0 in the water, and up to 1 as it is hauled in.
+  trapAt(k) {
+    const T = W.TRAP, q = Math.max(0, k - 0.15) / 0.85, x = T.wx + (T.x - T.wx) * q * 0.45, z = T.wz + (T.z - T.wz) * q * 0.45;
+    return { x: x * M | 0, y: -(-0.3 + q * 0.95) * M | 0, z: z * M | 0, ry: T.ry };
+  }
+  eelTrap(walls) {
+    const T = W.TRAP, k = this.trap, o = { tint: 0x808080, bias: 2 };
+    if (k === undefined || k < 0) { const D = T.dry; if (!this.env.under && k !== -2) this.object(T.bag, D.x * M | 0, -D.y * M | 0, D.z * M | 0, D.ry, o); return; }
+    for (const P of walls) this.object(P.model, P.x, 0, P.z, 0, { ...o, sub: 700, cuts: 1 });
+    const P = this.trapAt(k); this.object(T.bag, P.x, P.y, P.z, P.ry, o);
+  }
+
   // --- Sky -------------------------------------------------------------------
   sky() {
     const g = this.g, e = this.env, cam = this.cam, S = OT.SKY;
@@ -137,8 +163,8 @@ export class Scene {
         const v = (b * e.stars * (0.75 + 0.25 * rsin(this.t * 60 + yaw * 7) / 4096)) | 0;
         g.tile(s[0], s[1], 1, 1, rgb(v, v, Math.min(255, v + 20)), { sec: S, z: 13, semi: 2 });
       }
-      const s = at(2600, 420);
-      if (s) g.image(TEX.moon, s[0] - 11, s[1] - 11, 22, 22, { sec: S, z: 12, semi: 2, color: rgb((120 * e.stars) | 0, (124 * e.stars) | 0, (128 * e.stars) | 0) });
+      const s = e.moon.up ? at(e.moon.yaw, e.moon.pitch) : null;
+      if (s) drawMoon(g, s[0], s[1], e.moon.phase, e.stars, { sec: S, z: 12 });
     }
     if (e.sunUp && e.cloud < 0.7) {
       const s = at(e.sunYaw, e.sunPitch);
@@ -321,6 +347,7 @@ export class Scene {
       const vz = this.depthOf(L.x, L.z);
       if (vz > 100 && vz < 34 * M) this.flatQuad(TEX.lily, L.x, -3, L.z, L.w >> 1, 0x808080, OT.WATER, { ry: L.ph, shift: 11 });
     }
+    this.eelTrap(W.TRAP.walls);
     for (const P of W.PROPS) this.object(P.model, P.x, P.y, P.z, P.ry, { rz: P.lean, sub: P.sub ? 1100 : 320, cuts: P.sub ? 3 : 1, bias: P.bias, tint: 0x808080 });
     for (const R of W.ROCKS) if (!R.under) this.object(R.model, R.x, R.y, R.z, R.ry, { s: R.s, sub: 320, cuts: 1, tint: 0x808080 });
     const bob = (rsin(t * 40) * 5) >> 12;
@@ -418,6 +445,7 @@ export class Scene {
     for (const L of W.LILIES) this.flatQuad(TEX.lily, L.x, 2, L.z, L.w >> 1, 0x405040, OT.WORLD, { ry: L.ph, bias: 4 });
     for (const R of W.ROCKS) if (R.under) this.object(R.model, R.x, R.y, R.z, R.ry, { s: R.s, sub: 320, cuts: 1, tint: 0x808080 });
     for (const P of W.STAKES) this.object(P.model, P.x, P.y, P.z, P.ry, { rz: P.lean, sub: 320, cuts: 1, tint: 0x808080 });
+    this.eelTrap(W.TRAP.deep);
     this.object(W.BOAT, W.WRECK.x, W.WRECK.y, W.WRECK.z, 700, { rz: 420, rx: 90, sub: 320, cuts: 1, tint: mulRgb(e.tint, 0x506058) });
     for (const z of [W.JETTY.z0 + 0.2, W.JETTY.z1 - 0.2]) for (let x = -35; x < -26; x += 2.17) {
       const X = x * M | 0, Z = z * M | 0;

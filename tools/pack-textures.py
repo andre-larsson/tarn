@@ -144,6 +144,19 @@ for n in FISH:
     bot = [int(np.where(a[:, x, 3] > 0)[0].max()) if (a[:, x, 3] > 0).any() else 32 for x in range(128)]
     SHAPE[n] = dict(aspect=round(float(asp), 3), top=top[::4] + [top[-1]], bot=bot[::4] + [bot[-1]])
     add(n, a, fog=1)
+a, asp = cutout('f_eel', 128, 64, pad=1, sat=1.1, con=1.15, bright=1.12); on = a[..., 3] > 0
+SHAPE['eel'] = dict(aspect=round(float(asp), 3), top=[int(np.where(on[:, min(x, 126)])[0].min()) for x in range(1, 128, 4)] + [int(np.where(on[:, 126])[0].min())],
+                    bot=[int(np.where(on[:, min(x, 126)])[0].max()) for x in range(1, 128, 4)] + [int(np.where(on[:, 126])[0].max())])
+add('eel', a)                             # only ever seen close by, so it needs no fogged palettes
+# The eel trap: netting with a hoop on its left edge, and netting under a line of corks.
+a = np.zeros((32, 64, 4))
+for y in range(32):
+    for x in range(64):
+        mesh = (x + y) % 8 == 0 or (x - y) % 8 == 0; k = 1 + ((x * 7 + y * 5) % 5 - 2) * .07
+        if x < 4: a[y, x] = (*(np.array([168, 132, 86.]) * (1.15 if x < 2 else .7)), 255)
+        elif x >= 32 and y < 5 and (x - 32) % 16 < 9: a[y, x] = (*(np.array([196, 142, 84.]) * (1.1 if y < 2 else .8)), 255)
+        elif x >= 32 and y in (2, 3) or mesh: a[y, x] = (*(np.array([150, 134, 98.]) * k), 255)
+add('net', a, fog=1)
 
 # Linda: a face, and one shared atlas of cloth.
 a = tile('c_face', 64, 64, seam=False, sat=1.15, con=1.15)

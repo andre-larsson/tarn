@@ -5,6 +5,7 @@
 import { rsin, rcos } from '../hw/gte.js';
 import { Rng } from './rng.js';
 import { SPECIES, LURES, byId, lengthOf } from './species.js';
+import { weatherAt, nightOf, catchOf } from './night.js';
 import * as W from './world.js';
 
 export const DT = 1 / 30;
@@ -28,6 +29,8 @@ export class Sim {
     this.stock = { spinner: 3, spoon: 3, plug: 3, jig: 3, worm: 9, red: 0 };
     this.log = {};                              // species id -> { n, kg, cm, day, hour }
     this.flags = {};
+    this.trap = null;                           // the eel trap in the water: { night, told }
+    this.eel = null;                            // what it has caught: { n, kg, cm, day, hour }
     this.catches = 0; this.casts = 0;
     if (save) Object.assign(this, JSON.parse(JSON.stringify(save)));
     this.prev = 0; this.events = [];
@@ -40,20 +43,14 @@ export class Sim {
   }
 
   toSave() {
-    const { day, hour, stock, log, flags, catches, casts, lure } = this;
-    return JSON.parse(JSON.stringify({ day, hour, stock, log, flags, catches, casts, lure }));
+    const { day, hour, stock, log, flags, trap, eel, catches, casts, lure } = this;
+    return JSON.parse(JSON.stringify({ day, hour, stock, log, flags, trap, eel, catches, casts, lure }));
   }
 
   emit(t, o = {}) { this.events.push({ t, ...o }); }
   get L() { return LURES[this.lure]; }
 
-  weather() {                                   // the same three days, over and over
-    const h = this.hour, d = this.day % 3;
-    const bell = (a, b) => clamp(Math.min(h - a, b - h) / 1.2, 0, 1);
-    if (d === 2) return { cloud: Math.max(0.15, bell(9, 17)), rain: bell(10.5, 15.5) };
-    if (d === 0) return { cloud: 0.35 + bell(5, 14) * 0.4, rain: 0 };
-    return { cloud: 0, rain: 0 };
-  }
+  weather() { return weatherAt(this.day, this.hour); }
 
   // --- One step ----------------------------------------------------------------
   step(pad, stickX = 0, stickY = 0) {
@@ -120,6 +117,7 @@ export class Sim {
     if (inp.hit(PAD.L1)) this.nextLure(-1);
     if (inp.hit(PAD.CIR) && this.near) {
       if (this.near === 'cabin') this.emit('enter');
+      else if (this.near === 'trap') this.atTrap();
       else { this.mode = 'sit'; this.timer = 0; this.speed = 0; this.emit('sit'); }
       return;
     }
@@ -134,6 +132,7 @@ export class Sim {
     const D = W.CABIN.door;
     if (dist(this.x, this.z, D[0] + 0.9, D[1]) < 1.7) return 'cabin';
     if (dist(this.x, this.z, -42.5, 3.4) < 1.5) return 'bench';
+    if (dist(this.x, this.z, W.TRAP.x, W.TRAP.z) < 2) return 'trap';
     return null;
   }
   waterAhead() {                                // open water somewhere in front?
@@ -151,6 +150,31 @@ export class Sim {
   _sit(inp) {                                   // time runs, 26 times as fast
     this.timer += DT;
     if (this.timer > 0.5 && inp.down) { this.mode = 'walk'; this.emit('stand'); }
+  }
+
+  // --- The eel trap ----------------------------------------------------------------
+  // Set it, let a night go by, and haul it in.
+  get trapReady() { return !!this.trap && nightOf(this.day, this.hour) > this.trap.night; }
+  setTrap() { this.trap = { night: nightOf(this.day, this.hour), told: 0 }; }
+  atTrap() {
+    if (!this.trapReady) { this.emit('trap'); return; }
+    this.mode = 'haul'; this.timer = 0; this.speed = 0; this.yaw = angTo(W.TRAP.wx - this.x, W.TRAP.wz - this.z);
+    this.haul = { k: 0, tug: 0.6, ...catchOf(this.trap.night, nightOf(this.day, this.hour)) }; this.emit('haul');
+  }
+  _haul(inp) {
+    const H = this.haul, pull = inp.has(PAD.X); this.timer += DT;
+    if (inp.hit(PAD.CIR) && this.timer > 0.3) { this.mode = 'walk'; this.haul = null; this.emit('cancel'); return; }
+    H.pull = pull;
+    // Something alive in there makes itself felt before it can be seen.
+    if (H.kg && H.k > 0.25 && (H.tug -= DT) < 0) { H.tug = 0.35 + this.rng.f() * 0.5; H.k = Math.max(0.2, H.k - 0.05); this.emit('tug', { x: W.TRAP.wx, z: W.TRAP.wz }); }
+    H.k = clamp(H.k + (pull ? DT / 2.4 : -DT / 4), 0, 1);
+    if (H.k < 1) return;
+    this.trap = null; this.haul = null; this.timer = 0;
+    if (!H.kg) { this.mode = 'walk'; this.emit('empty', { light: H.light }); return; }
+    const old = this.eel, cm = lengthOf(byId.eel, H.kg), best = !old || H.kg > old.kg;
+    this.eel = { n: (old ? old.n : 0) + 1, kg: best ? H.kg : old.kg, cm: best ? cm : old.cm, day: best ? this.day : old.day, hour: best ? this.hour : old.hour };
+    this.caught = { id: 'eel', kg: H.kg, cm, first: !old, best, old: old ? old.kg : 0, time: 0 };
+    this.mode = 'caught'; this.emit('caught', this.caught);
   }
 
   // --- Casting ---------------------------------------------------------------------

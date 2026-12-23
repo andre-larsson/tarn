@@ -36,6 +36,7 @@ export class Cabin {
     this.load();
     this.msg = null;
     if (sim.entries >= 7 && !sim.flags.red) this.say(['Seven pages filled. Only the last one is empty.', 'The photograph on the wall hangs crooked. It did not do that yesterday.']);
+    else if (sim.trapReady && !sim.trap.told) { sim.trap.told = 1; this.say('Morning. The trap has been out all night.'); }
     else if (!sim.flags.seenCabin) { sim.flags.seenCabin = 1; this.say(['Tar, coffee, wet wool. It smells the way it did when I was eight.', 'The logbook is on the table by the window. The tackle box is on the workbench.']); }
   }
 

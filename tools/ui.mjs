@@ -17,6 +17,7 @@ import { Sim } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { SPECIES, byId, lengthOf } from '../src/game/species.js';
 import { SPOTS } from '../src/game/cabin-data.js';
+import { TRAP } from '../src/game/world.js';
 import { Sheet, writePNG } from './png.mjs';
 
 const cabin = await unpackCabin();
@@ -55,6 +56,13 @@ add('strike! worm', (G) => { const [s] = lake(G, 'roach', { lure: 4 }); cast(s, 
 for (const [n, o] of Object.entries({ calm: {}, 'run left': { st: 'run', dir: 1 }, 'run right, good': { st: 'run', dir: -1, counter: true }, tight: { T: 95, strain: 0.4 }, slack: { T: 6, slack: 1 }, jump: { st: 'jump', jumpY: 0.6, t: 0.5 }, net: { net: true, d: 2 } })) add(`fight, ${n}`, (G) => { const [s] = lake(G, 'pike'); cast(s, o.d || 12, 0.8); fight(s, o); freeze(s); }, { n: 47 });
 add('toast', (G) => { const [s, p] = lake(G); freeze(s); p.say('The red spoon drifted ashore again. It always does.', 1e6); });
 for (const [n, o] of Object.entries({ first: { id: 'perch', first: true, best: true }, best: { id: 'zander', best: true }, again: { id: 'trout' }, berta: { id: 'berta', first: true, best: true } })) add(`catch, ${n}`, (G) => { const [s, p] = lake(G, o.id, { log: SPECIES.map((x) => x.id), red: true }); s.mode = 'caught'; s.caught = { kg: byId[o.id].kg[1], cm: lengthOf(byId[o.id], byId[o.id].kg[1]), first: false, best: false, old: 1, time: 20, ...o }; G.trophy(p); }, { n: 60 });
+const trap = (G, o = {}) => { const [s, p] = lake(G, 'berta', o); s.x = TRAP.x; s.z = TRAP.z; s.yaw = 3000; s.near = 'trap'; p.place(); return [s, p]; }, EEL = { n: 2, kg: 1.17, cm: 86, day: 3, hour: 5.7 };
+for (const day of [1, 2, 3, 9, 16, 26]) add(`eel trap, day ${day}`, (G) => { const [, p] = trap(G, { day }); G.frame(0); G.overlay(new S.TrapPage(G, p)); }, { n: 20 });
+add('eel trap, walking up to it', (G) => { const [s] = trap(G); freeze(s); }); add('eel trap, ready to lift', (G) => { const [s] = trap(G, { day: 3, hour: 7 }); s.trap = { night: 2, told: 1 }; freeze(s); });
+for (const hour of [5.3, 12]) add(`eel trap, hauling ${hour}h`, (G) => { const [s] = trap(G, { day: 3, hour }); s.trap = { night: 2, told: 1 }; s.mode = 'haul'; s.haul = { k: 0.8, kg: 1.2, tug: 9, light: 0, pull: true }; freeze(s); });
+add('eel trap, empty', (G) => { const [s, p] = trap(G, { day: 2, hour: 7 }); freeze(s); p.say('Empty. The moon was out, and they stayed down.', 1e6); });
+for (const first of [true, false]) add(`catch, eel ${first ? 'first' : 'again'}`, (G) => { const [s, p] = trap(G, { day: 3, hour: 6 }); s.eel = EEL; s.mode = 'caught'; s.caught = { id: 'eel', kg: 0.94, cm: 80, first, best: first, old: 1, time: 0 }; G.trophy(p); }, { n: 60 });
+for (const e of [null, EEL]) add(`logbook, eel ${e ? 'caught' : 'not yet'}`, (G) => { const [m] = lake(G); m.eel = e; G.frame(0); G.overlay(new S.Logbook(G, m, 8)); }, { n: 20 });
 for (const [i, s] of SPECIES.entries()) add(`logbook, ${s.name}`, (G) => { const [m] = lake(G, 'perch', { log: i % 2 ? [] : SPECIES.map((x) => x.id) }); G.frame(0); G.overlay(new S.Logbook(G, m, i)); }, { n: 20 });
 add('logbook, saved', (G) => { const [m] = lake(G); G.frame(0); const l = new S.Logbook(G, m); G.overlay(l); l.saved = 30; l.ok = true; const st = l.step; l.step = (i) => { st.call(l, i); l.saved = 30; }; }, { n: 20 });
 for (const at of [0, 2, 5]) add(`tackle ${at}`, (G) => { const [m] = lake(G, 'perch', { red: at === 5 }); G.frame(0); const t = new S.Tackle(G, m); t.at = at; G.overlay(t); }, { n: 20 });

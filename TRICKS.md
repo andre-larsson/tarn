@@ -65,6 +65,7 @@ Those marked **W** have a switch in the Graphics workshop.
 - **Daylight in the palettes.** The same 640 palettes carry the time of day. One of the 16 steps is recomputed per frame.
 - **Plain colour far away (W).** Beyond 40 m the ground drops its texture for its average colour. The lake bed does so where the murk hides the texture.
 - **Flat trees.** Trees, reeds and weeds are single pictures that face the camera.
+- **The moon in rows.** A sprite can only be cut into rectangles, so the lit part of the moon is up to 13 sprites, each two pixels high and as wide as the light is there (`scene.js`, `drawMoon`).
 
 ### Using the screen as a texture
 
@@ -75,6 +76,7 @@ Those marked **W** have a switch in the Graphics workshop.
 
 - **Rigid pieces.** Linda is a stack of 14 parts with no skin. Elbows and knees overlap.
 - **Poses at 15 per second**, half the frame rate.
+- **Netting without an underlay.** The eel trap is seen through its own holes, so the plain polygon that hides cracks elsewhere is left out for it (`open` in `world.js`).
 - **Fish without bones.** The CPU bends the corners with a sine wave before the geometry unit sees them.
 - **Three lights, one flash.** The trophy photo swaps the sun for a light at the camera.
 - **No hidden sides.** Faces that can never be seen, such as the head inside the hat, are left out. That is faster, and they cannot show through.

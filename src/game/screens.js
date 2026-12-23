@@ -7,7 +7,9 @@ import { Builder } from './world.js';
 import * as W from './world.js';
 import { drawFish, drawLure } from './actor.js';
 import { PAD, Sim } from './sim.js';
-import { SPECIES, LURES, nextPage } from './species.js';
+import { SPECIES, PAGES, LURES, byId, nextPage } from './species.js';
+import { forecast, nightOf } from './night.js';
+import { drawMoon } from './scene.js';
 import { Menu, COL } from './ui.js';
 import { Play, clock, goal } from './play.js';
 import { Cabin } from './cabin.js';
@@ -182,12 +184,12 @@ export class Logbook {
     const G = this.game; this.t++; if (this.turn) this.turn -= Math.sign(this.turn);
     if (this.saved > 0) this.saved--;
     const d = (inp.rep(PAD.RIGHT) || inp.hit(PAD.R1) ? 1 : 0) - (inp.rep(PAD.LEFT) || inp.hit(PAD.L1) ? 1 : 0);
-    if (d) { this.at = (this.at + d + SPECIES.length) % SPECIES.length; this.turn = 7 * d; G.snd.fx('page', { vol: 0.6, pitch: 0.95 + (this.t % 3) * 0.05 }); }
+    if (d) { this.at = (this.at + d + PAGES.length) % PAGES.length; this.turn = 7 * d; G.snd.fx('page', { vol: 0.6, pitch: 0.95 + (this.t % 3) * 0.05 }); }
     if (inp.hit(PAD.SQ)) { this.saved = 90; this.ok = G.autosave(); G.snd.fx(this.ok ? 'ok' : 'no'); }
     if (inp.hit(PAD.CIR) || inp.hit(PAD.X) || inp.hit(PAD.START)) { G.snd.fx('page', { vol: 0.5 }); G.closeOverlay(); }
   }
   draw() {
-    const G = this.game, { g, ui, sc } = G, s = SPECIES[this.at], e = this.sim.log[s.id], ink = rgb(18, 14, 18), dim = rgb(36, 24, 18), sx = Math.abs(this.turn) * 5;
+    const G = this.game, { g, ui, sc } = G, s = PAGES[this.at], loose = s.id === 'eel', e = loose ? this.sim.eel : this.sim.log[s.id], ink = rgb(18, 14, 18), dim = rgb(36, 24, 18), sx = Math.abs(this.turn) * 5;
     // Two paper pages: plain shaded polygons, no texture at all.
     g.grad(20, 26, 140, 176, rgb(206, 190, 154), rgb(186, 168, 130), rgb(190, 172, 134), rgb(150, 132, 98), { z: 10 }); g.grad(160, 26, 140, 176, rgb(160, 142, 106), rgb(208, 192, 156), rgb(150, 132, 98), rgb(188, 170, 132), { z: 10 }); g.tile(16, 22, 288, 184, rgb(66, 34, 26), { z: 12 });
     if (sx) { const x = this.turn > 0 ? 160 + sx * 3 : 160 - sx * 3 - 30; g.grad(x, 24, 30, 180, rgb(220, 204, 170), rgb(150, 134, 100), rgb(200, 184, 150), rgb(130, 114, 84), { z: 2 }); }
@@ -195,11 +197,12 @@ export class Logbook {
     const black = this.at === 7 && !this.sim.flags.red;
     T(s.sv, 30, 32, dim); T(s.name, 30, 44, rgb(44, 22, 18), { big: true });
     sc.setEnv(flatEnv(e ? 0x808080 : 0x000000), true); g.gte.H = 280; Object.assign(sc.cam, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }); sc.cam.update();
-    drawFish(sc, s.id, -96, -8, 380, 3072 + (e ? Math.sin(this.t * 0.03) * 160 | 0 : 0), 158, { ph: this.t * 60, amp: e ? 60 : 0, noFog: true, sec: OT.HUD, shift: 7 });
+    drawFish(sc, s.id, -96, -8, 380, 3072 + (e ? Math.sin(this.t * 0.03) * 160 | 0 : 0), 158, { ph: this.t * 60, amp: e ? 60 : 0, fat: loose ? 1.4 : 1, ...(loose && !e ? { noLight: true, tint: 0 } : {}), noFog: true, sec: OT.HUD, shift: 7 });
     if (e) { T('Caught', 30, 148, dim); T(String(e.n), 74, 148); T('Best', 30, 162, dim); T(`${kgText(e.kg)}, ${e.cm} cm`, 74, 162); T('When', 30, 176, dim); T(`Day ${e.day}, ${clock(e.hour)}`, 74, 176); } else if (black) T('Never landed.', 30, 162, dim);
-    T("Grandfather's notes", 172, 34, dim); ui.wrap(s.hint, 118).forEach((l, i) => T(l, 172, 52 + i * 14));
+    T("Grandfather's notes", 172, 34, dim); const lines = ui.wrap(s.hint, 118); lines.forEach((l, i) => T(l, 172, 52 + i * 14));
+    if (loose) { const y = 60 + lines.length * 14; T('In the trap', 172, y, dim); s.tally.forEach(([a, n], i) => { const X = 172 + (i & 1) * 64, Y = y + 15 + (i >> 1) * 14; T(`${a}:`, X, Y); T(String(n), X + 37, Y); }); }
     if (!e && !black) { T('Where', 30, 148, dim); T(s.place, 74, 148); T('When', 30, 162, dim); T(s.when[0].toUpperCase() + s.when.slice(1), 74, 162); T('With', 30, 176, dim); T(s.use[0].toUpperCase() + s.use.slice(1), 74, 176); }
-    T(`${this.at + 1} / 8`, 290, 184, dim, { align: 2 });
+    T(loose ? 'Loose page' : `${this.at + 1} / 8`, 290, 184, dim, { align: 2 });
     if (this.saved > 0) ui.text(this.saved > 45 ? 'Saving… Do not remove the memory card.' : this.ok ? 'Saved' : 'Could not save here', 160, 212, { align: 1, color: this.saved > 45 || this.ok ? COL.gold : COL.hot }); else ui.prompts([[['left', 'right'], 'Turn page'], ['s', 'Save'], ['o', 'Close']], 160, 212, 1, true);
   }
 }
@@ -219,6 +222,22 @@ export class Tackle {
     drawLure(sc, L.id, 74, -46, 270, this.t * 40, { s: 11000, noFog: true, sec: OT.HUD, shift: 7, bias: 2 });
     ui.text(L.name, 234, 104, { align: 1, color: COL.gold }); ui.wrap(L.note, 116).forEach((l, i) => ui.text(l, 176, 122 + i * 14));
     ui.text('The box is full again.', 176, 182, { color: COL.dim }); ui.prompts([['x', 'Tie it on'], ['o', 'Close']], 160, 210, 1, true);
+  }
+}
+
+// Grandfather's eel trap, and the sky she sets it under.
+export class TrapPage {
+  constructor(game, play) {
+    this.game = game; this.s = play.sim; this.sky = forecast(nightOf(this.s.day, this.s.hour));
+    this.menu = new Menu([{ label: 'Set it for tonight', act: () => { game.closeOverlay(); this.s.setTrap(); game.snd.fx('splash', { vol: 0.6 }); play.say('The trap is set. Sleep, and lift it after dawn.', 170); game.autosave(); } }, { label: 'Not tonight', act: () => game.closeOverlay() }]);
+  }
+  step(inp) { if (inp.hit(PAD.CIR)) this.game.closeOverlay(); else this.menu.step(inp, this.game.snd); }
+  draw() {
+    const { g, ui } = this.game, F = this.sky; ui.window(44, 36, 232, 162, { title: "Grandfather's eel trap", solid: true });
+    drawMoon(g, 78, 78, F.phase, 1, { z: 5 });
+    ui.text('Tonight', 106, 58, { color: COL.gold }); ui.text(F.moon, 106, 73); ui.text(F.sky, 106, 87);
+    ui.text('On the tag, in pencil:', 58, 107, { color: COL.dim }); ui.wrap('"Rain, or no moon. In moonlight, stay in bed."', 204).forEach((l, i) => ui.text(l, 58, 121 + i * 14));
+    this.menu.draw(ui, 58, 159, 204);
   }
 }
 
@@ -276,7 +295,7 @@ export class MapPage {
     const coast = (y) => 289 + Math.round(Math.sin(y * 0.035) * 3), mouth = at(7.5, -1.5), river = at(18, -1.5);
     for (let y = 16; y < 224; y += 8) { const a = coast(y), b = coast(y + 8); g.tri(a, y, 304, y, b, y + 8, lake, { z: 9 }); g.tri(304, y, b, y + 8, 304, y + 8, lake, { z: 9 }); g.line(a, y, b, y + 8, edge, { z: 8 }); }
     band(river, [river[0] + 7, 34], 3); band([river[0] + 7, 34], [river[0] - 2, 16], 3); band(mouth, [coast(56) + 2, 56], 3);
-    note(23, -8, 'Reeds'); note(40, -9, 'Lilies'); T('River', river[0] + 15, 28); T('Gropahålet', mouth[0] + 13, mouth[1] + 1); T('Dunes', 269, 116, { align: 1 }); note(48, -5, 'Mud');
+    note(23, -8, 'Reeds'); note(40, -9, 'Lilies'); T('River', river[0] + 15, 28); T('Gropahålet', mouth[0] + 13, mouth[1] + 1); T('Dunes', 269, 116, { align: 1 }); T('Eel trap', 236, 94); note(48, -5, 'Mud');
     // The forest, a tree here and there, where no name or road is in the way.
     for (let k = 0; k < 280; k++) {
       const i = (k * 0.618 * 64) % 64, d = 9 + (k * 7.31) % 26, [x, y] = at(i, d); if (W.OPEN(i | 0) || (i > 27.5 && i < 37.5) || (i > 15.5 && i < 21) || x < 22 || x > 280 || y < 44 || y > 198 || (x < 84 && y > 96 && y < 140)) continue;
@@ -374,14 +393,14 @@ export class Trophy {
   step(inp) {
     this.t++; const G = this.game, p = this.play; p.sim.timer += 1 / 30; p.sim.ticks++; p.animate();
     if (this.t === 20) G.snd.fx('shutter', { vol: 0.5 });
-    if (this.t > 40 && (inp.hit(PAD.X) || inp.hit(PAD.CIR) || inp.hit(PAD.START))) { const b = this.c.id === 'berta' && !p.sim.flags.done; p.sim.done(); p.force = true; G.closeOverlay(true); if (b) G.ending(p.sim); else { if (this.c.first) G.autosave(); if (this.c.first && p.sim.entries === 7 && !p.sim.flags.red) p.say('Seven pages filled. Time to go inside.', 160); } }
+    if (this.t > 40 && (inp.hit(PAD.X) || inp.hit(PAD.CIR) || inp.hit(PAD.START))) { const b = this.c.id === 'berta' && !p.sim.flags.done; p.sim.done(); p.force = true; G.closeOverlay(true); if (b) G.ending(p.sim); else { if (this.c.id === 'eel') { G.autosave(); p.say(this.c.first ? 'It waits in the keep box by the jetty, for now.' : 'One more in the keep box by the jetty.', 150); } else if (this.c.first) G.autosave(); if (this.c.first && p.sim.entries === 7 && !p.sim.flags.red) p.say('Seven pages filled. Time to go inside.', 160); } }
   }
   draw() {
-    const { ui, g } = this.game, c = this.c, s = SPECIES.find((x) => x.id === c.id), t = this.t, x = 16 - Math.max(0, 12 - t) * 16;
+    const { ui, g } = this.game, c = this.c, s = byId[c.id], eel = c.id === 'eel', sim = this.play.sim, t = this.t, x = 16 - Math.max(0, 12 - t) * 16;
     if (t > 19 && t < 25) ui.fade((25 - t) / 6, true);
     ui.window(x, 128, 166, 92); ui.text(s.sv, x + 12, 134, { color: COL.dim }); ui.text(s.name, x + 12, 146, { big: true, color: COL.gold });
     const n = Math.min(1, Math.max(0, (t - 14) / 22)); ui.text(kgText(c.kg * n), x + 12, 172); ui.text(`${Math.round(c.cm * n)} cm`, x + 84, 172);
-    if (t > 40) { ui.text(c.first ? 'New page in the logbook!' : c.best ? 'Your best yet!' : `Best: ${kgText(this.play.sim.log[c.id].kg)}`, x + 12, 188, { color: c.first || c.best ? COL.green : COL.dim }); ui.prompts([['x', 'Let it go']], x + 12, 202, 0, true); }
+    if (t > 40) { ui.text(c.first ? 'New page in the logbook!' : c.best ? 'Your best yet!' : `Best: ${kgText((eel ? sim.eel : sim.log[c.id]).kg)}`, x + 12, 188, { color: c.first || c.best ? COL.green : COL.dim }); ui.prompts([['x', eel ? 'Into the keep box' : 'Let it go']], x + 12, 202, 0, true); }
     // Glints along the fish: single additive crosses that open and close.
     if (c.first && t > 30 && this.play.catchAt) for (let i = 0; i < 5; i++) {
       const a = (t + i * 17) % 48, q = a < 14 ? Math.sin(a / 14 * Math.PI) : 0, r = 1 + (q * 5 | 0), n = (Math.imul((t + i * 17) / 48 | 0, 73) + i * 41) & 127; if (q < 0.1) continue;
@@ -392,7 +411,7 @@ export class Trophy {
 }
 
 // --- The end ----------------------------------------------------------------------------------------------
-const CREDITS = ['TARN', '', 'A403', 'made this', '', 'Linda', 'as herself', '', 'Grandfather', 'in a photograph, 1970', '', 'Old Berta', 'as Old Berta', '', 'Drawn without a depth buffer', 'in two megabytes', 'at thirty pictures a second,', 'most of the time', '', 'All fish were let go', '', '', 'Thank you for playing'];
+const CREDITS = ['TARN', '', 'A403', 'made this', '', 'Linda', 'as herself', '', 'Grandfather', 'in a photograph, 1970', '', 'Old Berta', 'as Old Berta', '', 'Drawn without a depth buffer', 'in two megabytes', 'at thirty pictures a second,', 'most of the time', '', 'All fish were let go', '', '', 'Thank you for playing'], KEPT = 'All fish but the eel were let go';
 export class Ending {
   constructor(game, sim) {
     this.game = game; this.sim = sim; this.t = 0; this.at = 0; this.n = 0; this.phase = 0; game.fresh = true; game.snd.play('credits');
@@ -404,7 +423,7 @@ export class Ending {
   }
   draw() {
     const { game: G } = this, ui = G.ui, f = lakeShot(G, this.t, 19.5 + Math.min(1.6, this.t / 1400), 0);
-    if (this.phase === 0) { let left = Math.floor(this.n); const L = ui.wrap(this.pages[this.at], 252); ui.window(22, 152, 276, 32 + L.length * 14); L.forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 34, 163 + i * 14); left -= l.length + 1; }); if (this.n >= this.pages[this.at].length && (this.t >> 3) & 1) ui.button('x', 289 - ui.buttonWidth('x'), 165 + L.length * 14); } else { ui.plate(58, 0, 204, 240); CREDITS.forEach((l, i) => { const y = 236 + i * 18 - ((this.t - this.s0) >> 1); if (y > -20 && y < 240 && l) ui.text(l, 160, y, { align: 1, big: i === 0 || i === CREDITS.length - 1, color: i === 0 || CREDITS[i - 1] === '' ? COL.gold : COL.text }); }); }
+    if (this.phase === 0) { let left = Math.floor(this.n); const L = ui.wrap(this.pages[this.at], 252); ui.window(22, 152, 276, 32 + L.length * 14); L.forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 34, 163 + i * 14); left -= l.length + 1; }); if (this.n >= this.pages[this.at].length && (this.t >> 3) & 1) ui.button('x', 289 - ui.buttonWidth('x'), 165 + L.length * 14); } else { ui.plate(58, 0, 204, 240); CREDITS.map((l) => (l === 'All fish were let go' && this.sim.eel ? KEPT : l)).forEach((l, i) => { const y = 236 + i * 18 - ((this.t - this.s0) >> 1); if (y > -20 && y < 240 && l) ui.text(l, 160, y, { align: 1, big: i === 0 || i === CREDITS.length - 1, color: i === 0 || CREDITS[i - 1] === '' ? COL.gold : COL.text }); }); }
     return f;
   }
 }

@@ -14,18 +14,19 @@ import { MemoryCard } from '../src/game/memcard.js';
 import { Play } from '../src/game/play.js';
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
-import { Trophy, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title } from '../src/game/screens.js';
+import { Trophy, TrapPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title } from '../src/game/screens.js';
 import { Sim } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
 import { CAMS, SPOTS, SOLID, camFor } from '../src/game/cabin-data.js';
-import { depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
+import { night, catchOf, moonAt, forecast } from '../src/game/night.js';
+import { TRAP, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
 import { game, measure, PARTS } from './holes.mjs';
 import { run as sorting, VIEWS } from './sort.mjs';
 import { list, look, problems } from './ui.mjs';
 
 const FISH = ['perch', 'roach', 'bream', 'tench', 'trout', 'pike', 'zander'];
-const GROUPS = ['quick', 'game:start', ...FISH.map((f) => `game:${f}`), 'game:end', 'menus', 'sorting', ...[0, 1, 2, 3, 4, 5].map((k) => `screens:${k}`), ...PARTS.map((p) => `ground:${p}`)], ONLY = process.argv[2];
+const GROUPS = ['quick', 'game:start', ...FISH.map((f) => `game:${f}`), 'game:end', 'game:eel', 'menus', 'sorting', ...[0, 1, 2, 3, 4, 5].map((k) => `screens:${k}`), ...PARTS.map((p) => `ground:${p}`)], ONLY = process.argv[2];
 if (!ONLY) {
   let bad = 0, done = 0; const jobs = [...GROUPS].sort((a, b) => /game|ground|screens/.test(b) - /game|ground|screens/.test(a));
   await Promise.all(Array.from({ length: Math.max(2, availableParallelism() - 2) }, async () => {
@@ -94,10 +95,18 @@ await test('lake: every fishing spot, the bench and the cabin can be walked to',
   while (q.length) { const [i, j] = q.pop(), key = `${i},${j}`; if (seen.has(key) || !sim.canStand(i * k, j * k)) continue; seen.add(key); q.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
   const near = (x, z, r) => [...seen].some((v) => { const [i, j] = v.split(',').map(Number); return Math.hypot(i * k - x, j * k - z) < r; });
   for (const id of Object.keys(PLAN)) { const t = new Sim(1); Bot.stand(t, id); assert.ok(near(t.x, t.z, 0.6), `${id} spot`); assert.ok(t.waterAhead(), `${id} has no water ahead`); }
-  assert.ok(near(-42.5, 3.4, 1.4), 'bench'); assert.ok(near(-46.5, 5.5, 1.6), 'cabin door');
+  assert.ok(near(-42.5, 3.4, 1.4), 'bench'); assert.ok(near(TRAP.x, TRAP.z, 0.5), 'eel trap'); { const t = new Sim(1); t.x = TRAP.x; t.z = TRAP.z; assert.equal(t.spot(), 'trap'); assert.ok(depthAt(TRAP.wx, TRAP.wz) > 1); } assert.ok(near(-46.5, 5.5, 1.6), 'cabin door');
   for (const B of BRIDGES) for (const k of [0.05, 0.5, 0.95]) assert.ok(near(B.a[0] + B.ux * B.len * k, B.a[1] + B.uz * B.len * k, 0.4), 'bridge');
   for (const v of seen) { const [i, j] = v.split(',').map(Number); const x = i * k, z = j * k; assert.ok(onJetty(x, z) || (ground(x, z) > 0 && !wet(wedge(x, z))), `she stands on the water at ${x.toFixed(1)},${z.toFixed(1)}`); }
   assert.ok([...seen].some((v) => { const [i, j] = v.split(',').map(Number); return floorAt(i * k, j * k) > 3; }), 'the top of the dune');
+});
+await test('eel trap: the moon of September 1998, and rain or darkness brings an eel', () => {
+  assert.ok(moonAt(11, 19).lit < 0.01, 'new on the 20th'); assert.ok(moonAt(26, 22).lit > 0.99, 'full on 5 October'); assert.ok(moonAt(4, 15).phase > 0.75, 'waning at the start');
+  assert.ok(!night(1).eel, 'the first night is too bright'); assert.ok(night(2).eel, 'the second has rain');
+  for (let n = 1; n < 60; n++) { const q = night(n), f = forecast(n); if (q.rain > 0.3 || f.moon === 'No moon') assert.ok(q.eel, `night ${n}: ${f.moon}, ${f.sky}`); if (/^(Full|Large)/.test(f.moon) && q.rain === 0) assert.ok(!q.eel, `night ${n}`); }
+  assert.equal(catchOf(1, 1), null); assert.equal(catchOf(1, 2).kg, 0); const e = catchOf(1, 4); assert.ok(e.kg > 0.5 && e.kg < 2, 'left out for three nights, the best one counts'); assert.deepEqual(e, catchOf(2, 3));
+  const s = new Sim(1); s.hour = 2; s.day = 2; s.setTrap(); assert.equal(s.trap.night, 1, 'after midnight it is still the same night'); s.hour = 4.9; assert.ok(!s.trapReady); s.hour = 5; assert.ok(s.trapReady);
+  const old = new Sim(1, { day: 4, log: {} }); assert.equal(old.trap, null); assert.equal(old.eel, null); s.eel = { n: 1, kg: 1, cm: 82, day: 2, hour: 5 }; assert.deepEqual(new Sim(1, s.toSave()).trap, s.trap); assert.deepEqual(new Sim(1, s.toSave()).eel, s.eel);
 });
 await test('gauges: a fish that has only just begun to follow has a reason to show', () => {
   const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); Bot.stand(sim, 'roach'); const play = new Play(G, sim); play.demo = false; G.go(play, true);
@@ -114,7 +123,7 @@ await test('simulation: same seed, same day', () => {
 // The whole game in parts that hand over a save: the start, each fish, the end.
 const player = (seed) => {
   const store = memory(), G = new Game({ assets: { cabin }, store }), seen = new Set(), out = new Uint8Array(320 * 240 * 4), L = new Float32Array(735), R = new Float32Array(735), n = { frames: 0, slow: 0, dropped: 0, worst: 0 };
-  const step = (pad = 0) => { const v = G.frame(pad); n.frames++; if (v > 2) n.slow++; n.worst = Math.max(n.worst, v); n.dropped += G.g.last.dropped; seen.add(G.screen.constructor.name); for (let k = 0; k < v; k++) G.tick(); if (n.frames % 40 === 0) G.spu.render(L, R, 735); if (n.frames % 200 === 0) { G.gpu.scanout(out); assert.ok(out.some((x, i) => i % 4 !== 3 && x > 20) || G.fadeK > 0.5 || G.screen.constructor.name === 'Boot', 'black picture on ' + G.screen.constructor.name); } };
+  const step = (pad = 0) => { const v = G.frame(pad); n.frames++; if (v > 2) n.slow++; n.worst = Math.max(n.worst, v); n.dropped += G.g.last.dropped; seen.add(G.screen.constructor.name); for (let k = 0; k < v; k++) G.tick(); if (n.frames % 40 === 0) G.spu.render(L, R, 735); if (n.frames % 200 === 0) { G.gpu.scanout(out); assert.ok(out.some((x, i) => i % 4 !== 3 && x > 20) || G.fadeK > 0.5 || (G.screen.constructor.name === 'Door' && (G.screen.t < 10 || G.screen.t > 54)) || G.screen.constructor.name === 'Boot', 'black picture on ' + G.screen.constructor.name); } };
   const until = (f, pad = () => 0, max = 4000) => { for (let i = 0; i < max; i++) { if (f()) return; step(pad(i)); } assert.fail(`stuck on ${G.screen.constructor.name} (${G.over.map((o) => o.constructor.name)}), ${G.screen.sim ? G.screen.sim.mode + ' near ' + G.screen.sim.near + ' at ' + [G.screen.sim.x, G.screen.sim.z, G.screen.sim.speed] : ''}: ${f}`); };
   const press = (b) => (i) => (i % 8 < 2 ? b : 0), is = (C) => () => G.screen.constructor === C || G.screen.constructor.name === C, bot = new Bot(new Rng(seed), 0.9);
   const fishFor = (id) => {
@@ -145,6 +154,22 @@ await test('the game, end: seven pages, red spoon, Old Berta, credits', async ()
   Object.assign(G.screen, { x: 2.9, z: 0 }); until(is(Play), press(PAD.CIR)); fishFor('berta');
   until(is('Ending')); until(is('Title'), press(PAD.X), 9000);
   assert.equal(new MemoryCard(store).check(), 'ok'); assert.ok(G.card.read().flags.done); report();
+});
+group = 'game:eel';
+await test('the game: the eel trap, a bright night, a wet night, into the keep box', async () => {
+  const { G, until, press, is, report, step } = player(9); while (G.snd.loadNext()); const sim = new Sim(5); sim.hour = 18; G.go(new Play(G, sim), true);
+  const go = (x, z) => { sim.x = x; sim.z = z; sim.speed = 0; G.screen.place(); for (let i = 0; i < 12; i++) step(0); }, quiet = () => sim.mode === 'walk' && !G.over.length;
+  const set = () => { until(() => G.over[0] instanceof TrapPage, press(PAD.CIR)); until(() => !G.over.length, press(PAD.X)); for (let i = 0; i < 20; i++) step(i < 6 ? PAD.X : 0); assert.ok(sim.trap && quiet(), 'set, and the same press did not cast'); };
+  const sleep = () => {
+    go(-46.5, 5.5); until(is(Cabin), press(PAD.CIR)); const read = (i) => (G.screen.msg ? press(PAD.X)(i) : 0); until(() => !G.screen.msg && !G.next && G.fadeK === 0, read); const day = sim.day;
+    const p = SPOTS.find((q) => q.id === 'bed'); Object.assign(G.screen, { x: p.x, z: p.z }); until(() => G.over[0] instanceof Bed, press(PAD.CIR)); until(() => sim.day > day, press(PAD.X)); until(() => is(Cabin)() && !G.next && G.screen.msg);
+    until(() => !G.screen.msg && !G.next && G.fadeK === 0, read); Object.assign(G.screen, { x: 2.9, z: 0 }); until(is(Play), press(PAD.CIR)); go(TRAP.x, TRAP.z);
+  };
+  const haul = () => { until(() => sim.mode === 'haul', press(PAD.CIR)); until(() => sim.mode !== 'haul', () => PAD.X); };
+  go(TRAP.x, TRAP.z); set(); until(() => G.screen.sim.near === 'trap'); step(PAD.CIR); step(0); assert.ok(quiet() && sim.trap, 'nothing to lift yet');
+  sleep(); assert.ok(sim.trapReady); haul(); assert.ok(quiet() && !sim.trap && !sim.eel, 'moonlight: empty');
+  set(); sleep(); haul(); assert.equal(sim.mode, 'caught'); until(() => G.over[0] instanceof Trophy); until(() => !G.over.length, press(PAD.X)); for (let i = 0; i < 20; i++) step(i < 6 ? PAD.X : 0);
+  assert.ok(quiet(), 'putting the eel away did not cast'); assert.equal(sim.eel.n, 1); assert.equal(sim.entries, 0, 'the eel is not one of the eight'); const s = G.card.read(); assert.equal(s.eel.n, 1); assert.equal(s.trap, null); report();
 });
 group = 'menus';
 await test('packet buffer: room to spare with the lure high over the middle of the lake', () => {

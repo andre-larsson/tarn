@@ -210,7 +210,7 @@ const N = 0x808080;
 export class Builder {
   constructor() { this.v = []; this.n = []; this.faces = []; }
   vert(x, y, z) { this.v.push(Math.round(x), Math.round(y), Math.round(z)); return this.v.length / 3 - 1; }
-  face(i, o = {}) { this.faces.push({ i, tex: o.tex || null, uv: o.uv || null, c: o.c || [N, N, N, N], semi: o.semi || 0, both: o.both || false, lod: o.lod || false, lift: o.lift || 0, cuts: o.cuts || 3 }); }
+  face(i, o = {}) { this.faces.push({ i, tex: o.tex || null, uv: o.uv || null, c: o.c || [N, N, N, N], semi: o.semi || 0, both: o.both || false, lod: o.lod || false, lift: o.lift || 0, cuts: o.cuts || 3, open: o.open || false }); }
   // Corners in reading order as seen from the front.
   quad(a, b, c, d, o) { this.face([this.vert(...a), this.vert(...b), this.vert(...c), this.vert(...d)], o); }
   // Box from metres, with simple baked light per side: top, front pair, side pair, bottom.
@@ -331,6 +331,7 @@ export const SLICE_DIR = Array.from({ length: SLICES }, (_, s) => { const a = ((
 // Grandfather's old boat has the same mesh as the one by the jetty.
 export let BOAT = null;
 export const STAKES = [];
+export let TRAP = null;
 export const PROPS = [];           // { model, x, y, z, ry, r (cull radius, units), sub }
 const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, model, x: Math.round(x * M), y: Math.round(-y * M), z: Math.round(z * M), ry, sub }; PROPS.push(p); return p; };
 {
@@ -437,6 +438,28 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
     b.box(-0.07, -depthAt(x, z), -0.07, 0.07, top, 0.07, TEX.plank, { shade: [128, 96, 80, 56] });
     STAKES.push(Object.assign(prop('stake', b.done(), x, 0, z, k * 300), { lean: (k * 5 % 7 - 3) * 14 }));
   }
+
+  // His eel trap: a bag of net on hoops that get smaller, with a wall of net along the stakes to
+  // lead the eels into it. It dries on the bank until it is set. `wx, wz` is its mouth in the water.
+  {
+    const a = (4.6 / SPOKES) * TWO_PI, ca = Math.cos(a), sa = Math.sin(a), at = (r) => [ca * r, sa * r], R0 = 60 - shoreDist(ca * 60, sa * 60), ry = Math.round(-a * 2048 / Math.PI) & 4095;
+    const bag = new Builder(), hoops = [[0, 0.6], [0.8, 0.52], [1.55, 0.38], [2.2, 0.2]], net = TEX.net;
+    for (let k = 0; k + 1 < hoops.length; k++) for (let q = 0; q < 6; q++) {
+      const P = ([x, r], j) => { const t = (j / 6) * TWO_PI + 0.3; return [x * M, -Math.cos(t) * r * M, Math.sin(t) * r * M]; }, l = [150, 128, 96, 84, 104, 138][q];
+      bag.quad(P(hoops[k], q), P(hoops[k + 1], q), P(hoops[k], q + 1), P(hoops[k + 1], q + 1), { tex: net, uv: uvRect(net, 0, 0, 32, 32), c: [grey(l), grey(l * 0.9), grey(l), grey(l * 0.9)], both: true, open: true });
+    }
+    const s = at(R0 + 1.3), w = at(R0 - 2.3), dry = [ca * (R0 + 2.7) + sa * 2.6, sa * (R0 + 2.7) - ca * 2.6];
+    TRAP = { bag: bag.done(), ry, x: s[0], z: s[1], wx: w[0], wz: w[1], dry: { x: dry[0], y: ground(...dry) + 0.5, z: dry[1], ry: (ry + 1100) & 4095 }, walls: [], deep: [] };
+    for (let k = 0; k + 1 < STAKES.length; k++) {
+      const p = STAKES[k], q = STAKES[k + 1], dx = q.x - p.x, dz = q.z - p.z, top = new Builder(), low = new Builder(), Y = [0, 1.1 * M, 2.2 * M];
+      top.quad([0, -0.26 * M, 0], [dx, -0.26 * M, dz], [0, 0, 0], [dx, 0, dz], { tex: net, uv: uvRect(net, 32, 0, 32, 12), both: true, open: true });
+      for (let j = 0; j < 2; j++) for (let h = 0; h < 2; h++) low.quad([dx * h / 2, Y[j], dz * h / 2], [dx * (h + 1) / 2, Y[j], dz * (h + 1) / 2], [dx * h / 2, Y[j + 1], dz * h / 2], [dx * (h + 1) / 2, Y[j + 1], dz * (h + 1) / 2], { tex: net, uv: uvRect(net, 32, 8, 32, 24), both: true, open: true });
+      TRAP.walls.push({ x: p.x, z: p.z, model: top.done() }); TRAP.deep.push({ x: p.x, z: p.z, model: low.done() });
+    }
+  }
+  // The keep box, where a live eel waits: planks with holes, afloat beside the jetty.
+  const keep = new Builder(); keep.box(0, -0.1, 0, 1.3, 0.16, 0.7, TEX.plank, { shade: [128, 100, 80, 60] }); keep.box(0.45, 0.16, 0.18, 0.85, 0.2, 0.52, null, { col: rgb(74, 60, 46) });
+  prop('keep box', keep.done(), -32.2, 0, JETTY.z1 + 0.35, 60);
 
   // Rowing boat, tied up beside the jetty.
   const boat = new Builder(), st = [[-1.9, 0.5, 0.3], [-0.9, 0.62, 0.02], [0.4, 0.62, 0], [1.4, 0.42, 0.06], [2.1, 0.04, 0.36]];

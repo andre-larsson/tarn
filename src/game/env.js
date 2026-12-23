@@ -1,6 +1,7 @@
 // Light through the day. A handful of hand-picked moments, blended.
 import { rgb, lerpRgb } from '../lib/gfx.js';
 import { rsin, rcos } from '../hw/gte.js';
+import { moonAt } from './night.js';
 
 // hour, sky top, horizon, fog, tint, fog from/to (m), stars, lamps, sun glow
 const KEYS = [
@@ -18,7 +19,7 @@ const KEYS = [
 const mix = (a, b, t) => a + (b - a) * t;
 const mix3 = (a, b, t) => rgb(mix(a[0], b[0], t) | 0, mix(a[1], b[1], t) | 0, mix(a[2], b[2], t) | 0);
 
-export function envAt(hour, cloud = 0) {
+export function envAt(hour, cloud = 0, day = 0) {
   const h = ((hour % 24) + 24) % 24;
   let i = 0;
   while (KEYS[i + 1][0] <= h) i++;
@@ -28,10 +29,11 @@ export function envAt(hour, cloud = 0) {
     near: mix(a[5], b[5], t) * 128, far: mix(a[6], b[6], t) * 128, stars: mix(a[7], b[7], t), lamp: mix(a[8], b[8], t), glow: mix(a[9], b[9], t),
     hour: h, cloud,
   };
-  const day = (h - 6.4) / 12.8;                    // up in the east, over the sea
-  e.sunUp = day > -0.03 && day < 1.03;
-  e.sunYaw = Math.round(1010 + day * 2070) & 4095;
-  e.sunPitch = Math.round(Math.max(-40, rsin(Math.round(Math.max(0, Math.min(1, day)) * 2048)) * 0.1));
+  const up = (h - 6.4) / 12.8;                    // up in the east, over the sea
+  e.sunUp = up > -0.03 && up < 1.03;
+  e.sunYaw = Math.round(1010 + up * 2070) & 4095;
+  e.sunPitch = Math.round(Math.max(-40, rsin(Math.round(Math.max(0, Math.min(1, up)) * 2048)) * 0.1));
+  e.moon = day ? moonAt(day, h) : { up: true, phase: 0.5, yaw: 2600, pitch: 420 };     // on the title screen it is always full
   if (cloud > 0) {
     const l = (((e.fog & 255) + ((e.fog >> 8) & 255) + ((e.fog >> 16) & 255)) / 3) | 0, g = rgb(l * 0.9 | 0, l * 0.96 | 0, l);
     const k = Math.round(cloud * 3300);

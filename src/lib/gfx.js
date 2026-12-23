@@ -276,7 +276,7 @@ export class Gfx {
         if (lv) {
           // The coarse polygon goes underneath first, so that the hairline
           // cracks between pieces of different sizes show its colour, not sky.
-          if (!anyNear && this.t.seams && tex && !F.semi) this.face(F, a, b, c, d, quad, col, tex, sec, (Math.max(za, zb, zc, zd) >> shift) + bias + 2, noFog, (za + zb + zc + zd) >> 2, true);
+          if (!anyNear && this.t.seams && tex && !F.semi && !F.open) this.face(F, a, b, c, d, quad, col, tex, sec, (Math.max(za, zb, zc, zd) >> shift) + bias + 2, noFog, (za + zb + zc + zd) >> 2, true);
           if (scaled < 0) scaled = this.nearScale(mt);
           this.pieces(model, o.v || model.v, F, quad, col, lv, sec, bias, shift, noFog, scaled, out);
           continue;

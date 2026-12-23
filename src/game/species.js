@@ -70,7 +70,13 @@ export const SPECIES = [
     hint: 'In the hole at Gropahålet, evenings. She has my red spoon. 1971. I was not ready.',
   },
 ];
-export const byId = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
+// Not one of the eight: it is trapped, not fished for, and its page lies loose in the book.
+export const EEL = {
+  id: 'eel', place: 'At Gropahålet', when: 'dark nights', use: 'eel trap', spoke: 4.6, name: 'Eel', sv: 'Ål', cm: 82,
+  hint: 'They leave for the sea when the night is dark. Rain, or no moon. In moonlight, stay in bed.', tally: [[1961, 40], [1975, 22], [1986, 6], [1997, 1]],
+};
+export const PAGES = [...SPECIES, EEL];
+export const byId = Object.fromEntries(PAGES.map((s) => [s.id, s]));
 export const lengthOf = (s, kg) => Math.round(s.cm * Math.cbrt(kg) * (s.id === 'berta' ? 1.02 : 1));
 
 // What to try next: the missing page that fits the hour best.

@@ -237,7 +237,7 @@ export const FISH = {};
 const LEN = 1024;                              // nose to tail in model units; scaled when drawn
 for (const [name, sh] of Object.entries(FISH_SHAPE)) {
   const t = TEX[name], cols = [0, 3, 6, 10, 14, 18, 23, 27, 32], thick = [0.1, 0.55, 0.85, 1, 0.92, 0.7, 0.36, 0.1, 0.03];
-  const H = LEN / sh.aspect, fat = { bream: 0.075, roach: 0.1, perch: 0.12, tench: 0.13, zander: 0.105, pike: 0.09, trout: 0.115, berta: 0.115 }[name] * LEN;
+  const H = LEN / sh.aspect, fat = { bream: 0.075, roach: 0.1, perch: 0.12, tench: 0.13, zander: 0.105, pike: 0.09, trout: 0.115, berta: 0.115, eel: 0.042 }[name] * LEN;
   const v = [], n = [], faces = [], Y = (r) => Math.round((r / 63 - 0.5) * H);
   cols.forEach((c, k) => {
     const z = Math.round(LEN / 2 - (c / 32) * LEN), top = sh.top[c], bot = sh.bot[c] + 1, w = Math.round(fat * thick[k]);
@@ -272,9 +272,9 @@ export function drawFish(sc, name, x, y, z, yaw, len, o = {}) {
   m.t[0] = x; m.t[1] = y; m.t[2] = z;
   if (!o.noLight) g.gte.setLights(m, e.dirs, e.cols, e.back);
   const s = Math.round((len * 4096) / LEN);
-  scaleMatrix(m, s, o.flip ? -s : s, s);
+  { const w = s * (o.fat || 1) | 0; scaleMatrix(m, w, o.flip ? -w : w, s); }
   mulMatrix(sc.cam.view, m, V);
-  g.draw(F, V, { v, lit: !o.noLight, tint: 0x808080, bias: o.bias || 0, sec: o.sec || OT.WORLD, noFog: o.noFog, shift: o.shift });
+  g.draw(F, V, { v, lit: !o.noLight, tint: o.tint === undefined ? 0x808080 : o.tint, bias: o.bias || 0, sec: o.sec || OT.WORLD, noFog: o.noFog, shift: o.shift });
 }
 
 // --- Lures --------------------------------------------------------------------------
