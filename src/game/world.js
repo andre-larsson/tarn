@@ -214,16 +214,25 @@ export class Builder {
   // Corners in reading order as seen from the front.
   quad(a, b, c, d, o) { this.face([this.vert(...a), this.vert(...b), this.vert(...c), this.vert(...d)], o); }
   // Box from metres, with simple baked light per side: top, front pair, side pair, bottom.
+  // `skip` leaves out faces nobody should see: t(op), and the sides l(-x) r(+x) f(-z) b(+z). A face
+  // under another face flickers, because nothing but the distance says which one is painted last.
+  // `cut` divides long sides into lengths of about that many metres, so that each finds its place.
   box(x0, y0, z0, x1, y1, z1, tex, o = {}) {
+    if (o.cut) {
+      const n = Math.max(1, Math.round((x1 - x0) / o.cut)), m = Math.max(1, Math.round((z1 - z0) / o.cut)), skip = o.skip || '';
+      for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) this.box(x0 + (x1 - x0) * i / n, y0, z0 + (z1 - z0) * j / m, x0 + (x1 - x0) * (i + 1) / n, y1, z0 + (z1 - z0) * (j + 1) / m, tex, { ...o, cut: 0, skip: skip + (i ? 'l' : '') + (i < n - 1 ? 'r' : '') + (j ? 'f' : '') + (j < m - 1 ? 'b' : '') });
+      return;
+    }
+    const see = (k) => !o.skip || !o.skip.includes(k);
     const u = M, X0 = x0 * u, X1 = x1 * u, Y0 = -y1 * u, Y1 = -y0 * u, Z0 = z0 * u, Z1 = z1 * u;
     const g = (k) => { const c = Math.min(255, k); const m = (s) => Math.min(255, (((o.col >> s) & 255) * c) >> 7); return o.col ? rgb(m(0), m(8), m(16)) : rgb(c, c, c); };
     const sh = o.shade || [140, 112, 88, 60], uv = tex ? uvRect(tex, ...(o.uv || [])) : null;
     const f = (a, b, c, d, k, k2 = k) => this.quad(a, b, c, d, { tex, uv, c: [g(k), g(k), g(k2), g(k2)], lift: o.lift });
-    f([X0, Y0, Z1], [X1, Y0, Z1], [X0, Y0, Z0], [X1, Y0, Z0], sh[0]);
-    f([X0, Y0, Z0], [X1, Y0, Z0], [X0, Y1, Z0], [X1, Y1, Z0], sh[1], sh[1] * 0.75);
-    f([X1, Y0, Z1], [X0, Y0, Z1], [X1, Y1, Z1], [X0, Y1, Z1], sh[1] * 0.85, sh[1] * 0.6);
-    f([X1, Y0, Z0], [X1, Y0, Z1], [X1, Y1, Z0], [X1, Y1, Z1], sh[2] * 1.2, sh[2] * 0.85);
-    f([X0, Y0, Z1], [X0, Y0, Z0], [X0, Y1, Z1], [X0, Y1, Z0], sh[2], sh[2] * 0.75);
+    if (see('t')) f([X0, Y0, Z1], [X1, Y0, Z1], [X0, Y0, Z0], [X1, Y0, Z0], sh[0]);
+    if (see('f')) f([X0, Y0, Z0], [X1, Y0, Z0], [X0, Y1, Z0], [X1, Y1, Z0], sh[1], sh[1] * 0.75);
+    if (see('b')) f([X1, Y0, Z1], [X0, Y0, Z1], [X1, Y1, Z1], [X0, Y1, Z1], sh[1] * 0.85, sh[1] * 0.6);
+    if (see('r')) f([X1, Y0, Z0], [X1, Y0, Z1], [X1, Y1, Z0], [X1, Y1, Z1], sh[2] * 1.2, sh[2] * 0.85);
+    if (see('l')) f([X0, Y0, Z1], [X0, Y0, Z0], [X0, Y1, Z1], [X0, Y1, Z0], sh[2], sh[2] * 0.75);
     if (o.bottom) f([X0, Y1, Z0], [X1, Y1, Z0], [X0, Y1, Z1], [X1, Y1, Z1], sh[3]);
   }
   done() { return { v: new Int16Array(this.v), faces: this.faces }; }
@@ -339,21 +348,21 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
   // Jetty: planks in short sections, so each sorts and warps on its own.
   for (let x = JETTY.x0; x < JETTY.x1 - 0.1; x += 2.17) {
     const b = new Builder(), top = JETTY.h, x1 = Math.min(JETTY.x1, x + 2.17);
-    b.box(0, top - 0.12, JETTY.z0, x1 - x, top, JETTY.z1, TEX.plank);
-    if (x > -36.5) for (const z of [JETTY.z0 + 0.1, JETTY.z1 - 0.3]) b.box(0.9, -0.05, z, 1.1, top - 0.1, z + 0.2, TEX.bark, { shade: [120, 90, 74, 60] });
+    b.box(0, top - 0.12, JETTY.z0, x1 - x, top, JETTY.z1, TEX.plank, { skip: (x > JETTY.x0 ? 'l' : '') + (x1 < JETTY.x1 ? 'r' : '') });
+    if (x > -36.5) for (const z of [JETTY.z0 + 0.1, JETTY.z1 - 0.3]) b.box(0.9, -0.05, z, 1.1, top - 0.1, z + 0.2, TEX.bark, { shade: [120, 90, 74, 60], skip: 't' });
     prop('jetty', b.done(), x, 0, 0, 0, 1).bias = 6;
   }
   for (const z of [JETTY.z1, -JETTY.tz]) {
     const b = new Builder();
-    b.box(0, JETTY.h - 0.12, 0, JETTY.x1 - JETTY.tx0, JETTY.h, JETTY.tz - JETTY.z1, TEX.plank);
-    b.box(0.9, -0.05, 0.6, 1.1, JETTY.h - 0.1, 0.8, TEX.bark);
+    b.box(0, JETTY.h - 0.12, 0, JETTY.x1 - JETTY.tx0, JETTY.h, JETTY.tz - JETTY.z1, TEX.plank, { skip: z > 0 ? 'f' : 'b' });
+    b.box(0.9, -0.05, 0.6, 1.1, JETTY.h - 0.1, 0.8, TEX.bark, { skip: 't' });
     prop('jetty', b.done(), JETTY.tx0, 0, z, 0, 1).bias = 6;
   }
   for (const B of BRIDGES) {
     const n = Math.round(B.len / 2.1), L = B.len / n, ry = Math.round(Math.atan2(-B.uz, B.ux) * 2048 / Math.PI) & 4095;
     for (let k = 0; k < n; k++) {
       const b = new Builder(), x = B.a[0] + B.ux * k * L, z = B.a[1] + B.uz * k * L;
-      b.box(0, B.h - 0.1, -B.half, L, B.h, B.half, TEX.plank);
+      b.box(0, B.h - 0.1, -B.half, L, B.h, B.half, TEX.plank, { skip: (k ? 'l' : '') + (k < n - 1 ? 'r' : '') });
       if (k) for (const q of [-B.half + 0.05, B.half - 0.2]) b.box(-0.08, -0.3, q, 0.08, B.h + (q > 0 ? 0.85 : -0.1), q + 0.15, TEX.plank, { shade: [112, 86, 72, 56] });
       if (k && k < n - 1) b.box(0, B.h + 0.72, B.half - 0.15, L, B.h + 0.8, B.half - 0.08, null, { col: rgb(150, 138, 120) });   // a rail on one side
       prop('bridge', b.done(), x, 0, z, ry, 1).bias = 6;
@@ -427,10 +436,10 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
 
   // Wood pile, bench, chopping block.
   const pile = new Builder();
-  pile.box(0, 0, 0, 0.8, 1.1, 2.6, TEX.birchbark); pile.box(-0.1, 1.1, -0.1, 0.95, 1.2, 2.7, TEX.roof);
+  pile.box(0, -0.1, 0, 0.8, 1.1, 2.6, TEX.logs, { skip: 't', cut: 0.6, shade: [140, 126, 112, 60] }); pile.box(-0.12, 1.1, -0.12, 0.92, 1.18, 2.72, TEX.plank, { cut: 0.55, uv: [0, 0, 32, 32], lift: 1 });
   prop('wood pile', pile.done(), -48, ground(-48, 9), 9, 0);
   const bench = new Builder();
-  bench.box(-0.2, 0.38, -0.8, 0.2, 0.46, 0.8, TEX.plank); bench.box(-0.15, 0, -0.7, 0.15, 0.4, -0.55, TEX.plank); bench.box(-0.15, 0, 0.55, 0.15, 0.4, 0.7, TEX.plank);
+  bench.box(-0.2, 0.38, -0.8, 0.2, 0.46, 0.8, TEX.plank, { cut: 0.8, lift: 1 }); for (const z of [-0.7, 0.55]) bench.box(-0.15, 0, z, 0.15, 0.38, z + 0.15, TEX.plank, { skip: 't' });
   prop('bench', bench.done(), -42.5, ground(-42.5, 3.4), 3.4, 200);
 
   // Stakes for the eel nets, out into the deep water at the mouth.
@@ -460,7 +469,7 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
     }
   }
   // The keep box, where a live eel waits: planks with holes, afloat beside the jetty.
-  const keep = new Builder(); keep.box(0, -0.1, 0, 1.3, 0.16, 0.7, TEX.plank, { shade: [128, 100, 80, 60] }); keep.box(0.45, 0.16, 0.18, 0.85, 0.2, 0.52, null, { col: rgb(74, 60, 46) });
+  const keep = new Builder(); keep.box(0, -0.1, 0, 1.3, 0.16, 0.7, TEX.plank, { shade: [128, 100, 80, 60] }); keep.box(0.45, 0.16, 0.18, 0.85, 0.2, 0.52, null, { col: rgb(74, 60, 46), lift: 3 });
   prop('keep box', keep.done(), KEEP.x - 0.65, 0, KEEP.z - 0.35, 60);
 
   // Rowing boat, tied up beside the jetty.
@@ -502,3 +511,23 @@ export const WRECK = { x: 9 * M, z: 3 * M, y: Math.round(depthAt(9, 3) * M) - 20
 export const FLAGPOLE = { x: -43.5, z: -9.5 };
 
 export { rsin, rcos };
+
+// --- What stands in the way ---------------------------------------------------------
+// The footprint of every solid object, from its own corners: the middle, half the size along
+// its own axes, and the way it is turned. `keep` is how near the middle of a person can come.
+const footprint = (p, keep, low = 1.7) => {
+  const v = p.model.v, k = p.s ? p.s / 4096 : 1; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let i = 0; i < v.length; i += 3) if (-v[i + 1] * k < low * M) { x0 = Math.min(x0, v[i]); x1 = Math.max(x1, v[i]); z0 = Math.min(z0, v[i + 2]); z1 = Math.max(z1, v[i + 2]); }
+  const a = p.ry * Math.PI / 2048, c = Math.cos(a), s = Math.sin(a), mx = (x0 + x1) / 2 * k, mz = (z0 + z1) / 2 * k;
+  return { name: p.name || 'rock', x: (p.x + mx * c + mz * s) / M, z: (p.z + mz * c - mx * s) / M, w: (x1 - x0) / 2 * k / M, d: (z1 - z0) / 2 * k / M, c, s, keep };
+};
+const KEEPS = { 'wood pile': 0.45, bench: 0.32, lamp: 0.26, hut: 0.5 };
+export const SOLIDS = [...PROPS.filter((p) => KEEPS[p.name]).map((p) => footprint(p, KEEPS[p.name])), ...ROCKS.filter((r) => !r.under).map((r) => footprint(r, 0.3))];
+export const NETDRY = footprint({ name: 'trap', model: { v: TRAP.bag.v }, x: TRAP.dry.x * M, z: TRAP.dry.z * M, ry: TRAP.dry.ry }, 0.2);
+// How deep a point is inside something solid, in metres. 0 when it is clear of everything.
+export function inside(q, x, z, keep = q.keep) {
+  const dx = x - q.x, dz = z - q.z; if (Math.abs(dx) + Math.abs(dz) > 8) return 0;
+  const lx = dx * q.c - dz * q.s, lz = dx * q.s + dz * q.c;
+  return Math.max(0, Math.min(q.w + keep - Math.abs(lx), q.d + keep - Math.abs(lz)));
+}
+export function solidAt(x, z, dry = false) { let d = dry ? inside(NETDRY, x, z) : 0; for (const q of SOLIDS) d = Math.max(d, inside(q, x, z)); return d; }

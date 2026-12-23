@@ -19,9 +19,10 @@ import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, Map
 import { Sim } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
+import { SPECIES, byId } from '../src/game/species.js';
 import { CAMS, SPOTS, SOLID, camFor } from '../src/game/cabin-data.js';
 import { night, catchOf, moonAt, forecast } from '../src/game/night.js';
-import { TRAP, KEEP, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
+import { TRAP, KEEP, CABIN, SOLIDS, NETDRY, inside, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
 import { game, measure, PARTS } from './holes.mjs';
 import { run as sorting, VIEWS } from './sort.mjs';
 import { list, look, problems } from './ui.mjs';
@@ -113,6 +114,22 @@ await test('the feast: a picture for every page, and the words fit the eel', () 
   const s = new Sim(1), eel = { n: 1, kg: 1, cm: 82, day: 2, hour: 6 }, last = (served) => feastPages(s, served).at(-2)[1], seen = new Set();
   for (const [e, served] of [[null, false], [{ ...eel, box: 1, free: 0 }, false], [{ ...eel, box: 0, free: 1 }, false], [{ ...eel, box: 1, free: 0 }, true]]) { s.eel = e; seen.add(last(served)); assert.equal(invitation(s).length, 3); for (const [pic, text] of feastPages(s, served)) { assert.ok(feast[pic], pic); assert.equal(feast[pic].px.length, 176 * 240); assert.equal(feast[pic].pal.length, 256); assert.ok(feast[pic].pal.every((c) => c > 0)); assert.ok(text.length < 170, text); } }
   assert.equal(seen.size, 4, 'four different endings');
+});
+await test('biting: green fills quickly, nearly right fills slowly, a short mistake is forgiven, and there is time to strike', () => {
+  const at = (id, lure, v, deep, secs = 1, i = 0.5) => { const s = new Sim(2); Bot.stand(s, id); s.catches = 1; s.lure = ['spinner', 'spoon', 'plug', 'jig', 'worm', 'red'].indexOf(lure); s.mode = 'water'; s.timer = 1; s.spawnIn = 1e9; const a = s.yaw * Math.PI / 2048; s.lx = s.x + Math.sin(a) * 14; s.lz = s.z + Math.cos(a) * 14; const f = s.makeFish(byId[id], s.lx + 1, s.lz, 3); s.fish = [f]; f.st = 'follow'; f.i = i; s.moveLure = () => { s.lv = v; s.stillT = 0; s.sinceMove = 9; s.ly = deep * depthAt(s.lx, s.lz); return 14; }; for (let t = 0; t < 30 * secs && f.st === 'follow'; t++) s._water({ pad: 0, down: 0, x: 0, y: 0, has: () => false, hit: () => false }); return f; };
+  const best = at('perch', 'spinner', 0.9, 0.6), deep = at('pike', 'plug', 1, 0.99, 1), slow = at('trout', 'spinner', 0.9, 0.3), bad = at('perch', 'spinner', 1.75, 0.6, 3), oops = at('perch', 'spinner', 1.75, 0.6, 0.8);
+  assert.ok(best.good && !best.tip && best.i > 0.8, `${best.i}`); assert.ok(slow.good && slow.tip === 'Better faster' && slow.i > 0.6 && slow.i < best.i, `${slow.i} ${slow.tip}`); assert.ok(deep.good); assert.ok(!bad.good && bad.why === 'Too fast' && bad.i < 0.5); assert.equal(oops.i, 0.5, 'a short mistake');
+  for (const b of [PAD.CIR, PAD.X]) { const s = new Sim(2); Bot.stand(s, 'perch'); s.catches = 3; s.mode = 'water'; s.lx = s.x + 12; s.lz = s.z; s.ly = 1; const f = s.makeFish(byId.perch, s.lx, s.lz, 3); s.fish = [f]; s.startBite(f); assert.ok(s.bite.window >= 1.7); s.prev = PAD.X; for (let i = 0; i < 42; i++) s.step(PAD.X); assert.equal(s.mode, 'bite', 'still time after 1.4 s, and holding the reel is not a strike'); s.step(0); s.step(b); assert.equal(s.mode, 'fight'); }
+});
+await test('solid things: she cannot walk into them, the camera stays out of the cottages, and every place can be reached', () => {
+  const s = new Sim(1), step = 0.25, key = (i, j) => i * 1000 + j, seen = new Set(), todo = [[Math.round(-40.5 / step), Math.round(1.6 / step)]], at = (x, z) => { for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (seen.has(key(Math.round(x / step) + i, Math.round(z / step) + j))) return true; return false; };
+  seen.add(key(...todo[0]));
+  while (todo.length) { const [i, j] = todo.pop(); for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) if (!seen.has(key(a, b)) && s.canStand(a * step, b * step)) { seen.add(key(a, b)); todo.push([a, b]); } }
+  for (const f of SPECIES) { const q = new Sim(1); Bot.stand(q, f.id); assert.ok(at(q.x, q.z), `${f.id}: its place cannot be reached`); }
+  for (const [n, x, z] of [['door', CABIN.door[0] + 0.9, CABIN.door[1]], ['bench', -41.9, 3.4], ['trap', TRAP.x, TRAP.z], ['keep box', KEEP.x, 0.6]]) assert.ok(at(x, z), `${n} cannot be reached`);
+  for (const q of SOLIDS) for (const k of seen) assert.equal(inside(q, Math.round(k / 1000) * step, (k - Math.round(k / 1000) * 1000) * step), 0, q.name);
+  // Hung up to dry around her, the net lets her out again.
+  s.trap = null; s.x = NETDRY.x; s.z = NETDRY.z; s.yaw = 0; for (let i = 0; i < 60; i++) s.step(PAD.UP); assert.equal(inside(NETDRY, s.x, s.z), 0, 'she is caught in the net');
 });
 await test('gauges: a fish that has only just begun to follow has a reason to show', () => {
   const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); Bot.stand(sim, 'roach'); const play = new Play(G, sim); play.demo = false; G.go(play, true);
@@ -222,7 +239,7 @@ for (const part of PARTS) {
   });
 }
 group = 'sorting';
-for (const [part, most] of [['Linda, every pose', 2], ['the cabin, walking round it', 0.2], ['walking on the jetty and in the yard', 0.2]]) await test(`painted in the right order: ${part}`, async () => {
+for (const [part, most] of [['Linda, every pose', 2], ['the cabin, walking round it', 0.2], ['close to every object', 0.25], ['walking on the jetty and in the yard', 0.1]]) await test(`painted in the right order: ${part}`, async () => {
   assert.ok(VIEWS[part]); const r = await sorting(part), k = r.bad / r.all * 100; assert.ok(k < most, `${k.toFixed(2)}% wrong: ${[...r.sum].sort((a, b) => b[1] - a[1]).slice(0, 3)}`);
 });
 for (let k = 0; k < 6; k++) {

@@ -114,7 +114,14 @@ add('redwall', tile('t_redwall', 64, 64, sat=1.2), fog=1)
 add('timber', tile('t_timber', 64, 64, seam=False), fog=1)
 add('roof', tile('t_thatch', 64, 64), fog=1)
 add('bark', tile('t_bark', 32, 64), fog=1)
-add('birchbark', tile('t_birchbark', 32, 64), fog=1)
+# The wood pile: sawn ends of birch logs, four across, every other row half a log to the side.
+im = Image.new('RGB', (32 * 8, 64 * 8), (38, 28, 24)); d = ImageDraw.Draw(im); rnd = np.random.default_rng(6)
+for row in range(9):
+    for q in range(-1, 5):
+        i = q % 4; g = np.random.default_rng(row % 8 * 10 + i); x, y, r = (q * 8 + (4 if row % 2 else 0) + 4) * 8 + g.integers(-4, 5), row * 64 + 4 + g.integers(-4, 5), 31 - g.integers(0, 6)
+        for k, c in [(1, (206, 200, 190)), (.84, (92, 66, 48)), (.77, (222, 180, 128)), (.5, (196, 146, 96)), (.42, (226, 186, 134)), (.16, (170, 118, 76))]:
+            t = 1 - g.integers(0, 22) / 100 if k < .8 else 1; d.ellipse([x - r * k, y - r * k, x + r * k, y + r * k], fill=tuple(int(v * t) for v in c))
+add('logs', np.dstack([np.asarray(im.resize((32, 64), Image.BOX), dtype=np.float64), np.full((64, 32), 255.)]), fog=1)
 ASPECT = {}
 PIC = dict(pinetall='pine_tall', birch='birch', birchbare='birch_bent', young='young_pine')
 for n, w, h in [('pinetall', 64, 128), ('alder', 64, 128), ('pine', 64, 128), ('birch', 64, 128), ('birchbare', 64, 128), ('young', 64, 64), ('marram', 64, 64), ('rose', 64, 64), ('reeds', 64, 64), ('fern', 64, 64), ('weed', 64, 128), ('lily', 64, 64)]:

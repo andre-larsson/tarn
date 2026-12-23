@@ -53,6 +53,7 @@ kbd { display: inline-block; font: inherit; font-weight: 700; color: var(--ink);
 .face .t { left: 50px; top: 0; } .face .s { left: 0; top: 50px; } .face .o { right: 0; top: 50px; } .face .x { left: 50px; bottom: 0; }
 .face svg { width: 26px; fill: none; stroke-width: 3; stroke-linejoin: round; } .t { stroke: #2f7d5a; } .s { stroke: #b8567c; } .o { stroke: #c23b22; } .x { stroke: #3566a8; }
 [data-b].on { background: #f2c14e; }
+.strike [data-b="CIR"] { background: #ffd65a; box-shadow: 0 0 0 7px rgb(255 214 90 / .55); }
 @media (orientation: landscape) {
   .touch #window { width: min(calc(100% - 340px), calc((100svh - 16px) * 4 / 3)); }
   .touch main { justify-content: center; }

@@ -108,7 +108,7 @@ export class Play {
       case 'splash': S.fx(e.big > 0.7 ? 'splash' : 'plop', { vol: clamp(0.35 + e.big * 0.3, 0.3, 1), pitch: clamp(1.25 - e.big * 0.3, 0.55, 1.2), pan: pan() }); this.splash(e.x, e.z, e.big); if (this.isUnder && e.big < 0.7) S.fx('splash', { vol: 0.25, pitch: 0.6 }); break;
       case 'twitch': S.fx('tick', { vol: 0.35, pitch: 0.7 }); this.angler.twitch = 5; break;
       case 'nibble': S.fx('tick', { vol: 0.5, pitch: 1.4 }); G.rumble(0.15, 60); this.ring(s.lx, s.lz, 26); break;
-      case 'bite': this.bitten = true; S.fx('thud', { vol: 0.8 }); S.fx('bell', { vol: 0.22, pitch: 2 }); G.rumble(0.7, 180); this.ring(s.lx, s.lz, 50); this.biteT = 0; break;
+      case 'bite': this.bitten = true; S.fx('thud', { vol: 0.8 }); S.fx('bell', { vol: 0.34, pitch: 2 }); G.rumble(0.9, 260); this.ring(s.lx, s.lz, 50); this.biteT = 0; break;
       case 'miss': S.fx('no'); this.say(e.why === 'Too early' ? 'Too early. That was a nibble.' : 'Too late. Press {o} at once when it bites.', 110); break;
       case 'refuse': this.turned = true; this.say(`It lost interest. ${ADVICE[e.why] || ''}`.trim(), 100); break;
       case 'hooked': S.fx('drag', { vol: 0.5, tag: 5 }); S.fx('splash', { vol: 0.4 }); this.strikeT = 9; this.shake = 6; G.rumble(1, 250); S.play('fight'); S.layer = 0; this.force = true; this.fightUnder = false; if (e.hold < 0.5) this.say('Barely hooked!', 60); break;
@@ -176,6 +176,7 @@ export class Play {
     else { const b = { lap: 0.15 * near, wind: 0.07 + w.cloud * 0.06 }; if (w.rain > 0) b.rain = 0.32 * w.rain; if (h > 20.5 || h < 3.6) b.cricket = 0.1; if (W.stream && Math.abs(W.wedge(s.x, s.z) - 18) < 9) b.rain = Math.max(b.rain || 0, 0.12); S.beds(b); }
     if (F && F.st === 'run' && F.T > 30) S.bed('drag', 0.18 + F.T * 0.002, 0.7 + F.T * 0.008);
     if (!this.isUnder) S.nature(h, w.rain);
+    if (s.mode === 'bite' && s.bite.open && ++this.biteT % 9 === 0) { S.fx('bell', { vol: 0.2, pitch: this.biteT % 18 ? 2.5 : 2 }); this.game.rumble(0.6, 90); }
     const speed = s.mode === 'water' && s.reeling ? s.lv : F && F.reel ? 1.1 * F.reel : 0;
     if (speed) { this.reelTick += speed; if (this.reelTick > 2.2) { this.reelTick = 0; S.fx('tick', { vol: 0.13, pitch: 0.95 + this.rng.f() * 0.1, rev: false }); } }
     if (s.mode === 'walk' && Math.abs(s.speed) > 0.4) { this.foot += Math.abs(s.speed); if (this.foot > 21) { this.foot = 0; S.fx(W.onJetty(s.x, s.z) ? 'wood' : 'grass', { vol: 0.34, pitch: 0.85 + this.rng.f() * 0.3 }); } }
@@ -216,7 +217,7 @@ export class Play {
       default: {
         // Behind her shoulder. With the cabin in the way it swings round to the side
         // instead of closing in, or she would vanish under the lens at the door.
-        const C = W.CABIN, free = (q) => !(Math.abs(q[0] - C.x) < C.w / 2 + 1.5 && Math.abs(q[2] - C.z) < C.d / 2 + 1.5);         // clear of the thatch
+        const C = W.CABIN, free = (q) => !(Math.abs(q[0] - C.x) < C.w / 2 + 1.5 && Math.abs(q[2] - C.z) < C.d / 2 + 1.5) && !W.SOLIDS.some((h) => h.name === 'hut' && W.inside(h, q[0], q[2], 1.2));         // clear of the thatch
         const round = (o, back) => [s.x - sx(a + o) * back, y0 + 2.35, s.z - cx(a + o) * back];
         let o = 0; p = round(0, 3.7);
         if (!free(p)) for (o = 128; o < 2048; o += 64) { const side = this.swing || 1; if (free(p = round(o * side, 3.4))) { o *= side; break; } if (free(p = round(-o * side, 3.4))) { o *= -side; this.swing = -side; break; } } else this.swing = 0;
@@ -380,6 +381,7 @@ export class Play {
       default:
     }
     if (btn.length && !this.demo) ui.prompts(btn, 160, this.game.meter ? 192 : 211);
+    if (s.mode === 'bite' && s.bite.open) return;                   // nothing else to read now
     if (this.toastT > 0) ui.note(this.toast, 62, { color: this.toastT < 8 ? COL.dim : COL.text });
     else if (this.lureT > 0) ui.note(L.note, 62); else if (this.hintKey && this.hintT > 20 && !s.flags['h_' + this.hintKey] && HINTS[this.hintKey] && !this.demo) ui.note(HINTS[this.hintKey], 62, { color: rgb(140, 126, 86) });
   }
@@ -407,6 +409,8 @@ export class Play {
     const n = Math.round(clamp(s.lv / 1.75, 0, 1) * 5), { g, ui } = this;
     ui.plate(256, 177, 50, 28); ui.text('Pace', 302, 178, { align: 2, color: rgb(118, 122, 126) });
     for (let i = 0; i < 5; i++) g.tile(262 + i * 8, 199 - i, 6, 3 + i, i < n ? rgb(210, 170, 80) : rgb(70, 78, 88), { z: 5 });
+    // With a fish behind the lure, a green line marks the pace it wants.
+    const f = s.fish.find((q) => q.st === 'follow'); if (f) { const [a, b] = f.sp.band.map((v) => clamp(v / 1.75, 0, 1) * 40), l = 261 + Math.round(a); ui.g.tile(l, 203, Math.max(6, Math.round(b - a)), 2, rgb(120, 220, 90), { z: 4 }); }
   }
 
   // How much the fish behind the lure likes it, and if it does not, why.
@@ -415,18 +419,22 @@ export class Play {
     if (!f) { this.whyT = 0; return; }
     if (f !== this.whyF) { this.whyF = f; this.whyT = 0; }           // a new fish has not judged the lure yet
     this.whyT = f.good ? 0 : this.whyT + 1;
-    const { g, ui } = this, x = 110, y = 189, good = this.whyT < 8 || !f.why, t = good ? 'It likes that' : f.why;
+    const { g, ui } = this, x = 110, y = 189, good = this.whyT < 8 || !f.why, tip = good && f.tip, t = tip || (good ? 'It likes that' : f.why);
     ui.plate(x - 8, y - 16, 116, 32);
-    ui.text(t, 160, y - 15, { align: 1, color: good ? COL.green : COL.hot });
-    ui.gauge(x, y, 100, 7, clamp(f.i, 0, 1), good ? rgb(50, 120, 80) : rgb(110, 60, 40), good ? rgb(150, 210, 100) : rgb(200, 110, 60));
+    ui.text(t, 160, y - 15, { align: 1, color: tip ? COL.gold : good ? COL.green : COL.hot });
+    ui.gauge(x, y, 100, 7, clamp(f.i, 0, 1), tip ? rgb(120, 90, 40) : good ? rgb(50, 120, 80) : rgb(110, 60, 40), tip ? rgb(230, 180, 80) : good ? rgb(150, 210, 100) : rgb(200, 110, 60));
     const k = this.game.t >> 2 & 1; for (let i = 0; i < 3; i++) g.tile(good ? x + 104 + k + i : x - 5 - k - i, y + i, 1, 7 - i * 2, good ? rgb(150, 210, 100) : rgb(200, 110, 60), { z: 4 });
   }
 
-  // A bite: the button, and the time that is left for it.
+  // A bite: one large sign in the middle, and the time that is left for it.
   strike(s) {
-    const { g, ui } = this, b = s.bite, k = clamp(1 - b.t / b.window, 0, 1);
-    if ((s.ticks & 7) < 6) ui.call('o', 'Strike!', 160, 60, rgb(200, 130, 50));
-    g.tile(120, 88, 80, 5, rgb(16, 18, 24), { z: 5 }); g.tile(121, 89, 78 * k | 0, 3, rgb(240, 170, 60), { z: 4 });
+    const { g, ui } = this, b = s.bite, k = clamp(1 - b.t / b.window, 0, 1), on = (s.ticks >> 2) & 1, x = 62, y = 46, w = 196, h = 54;
+    if (b.t < 0.14) { const v = (0.14 - b.t) * 600 | 0; g.tile(0, 0, 320, 240, rgb(v, v, v), { semi: 2, z: 8 }); }             // one flash, behind the sign
+    const rim = on ? rgb(255, 214, 90) : rgb(214, 120, 40), bar = k > 0.35 ? rgb(250, 190, 70) : rgb(240, 80, 50);
+    for (const [X, Y, W2, H2] of [[0, 0, 320, 7], [0, 233, 320, 7], [0, 7, 7, 226], [313, 7, 7, 226]]) g.tile(X, Y, W2, H2, on ? rgb(150, 96, 20) : rgb(80, 44, 8), { semi: 2, z: 7 });
+    g.tile(x - 2, y - 2, w + 4, h + 4, rim, { z: 7 }); g.tile(x, y, w, h, rgb(20, 18, 22), { z: 6 });
+    const bw = ui.bigButton('o', x + 14, y + 7 + on, 3); ui.text('Strike!', x + 14 + bw + 14, y + 9, { big: true, color: rgb(255, 226, 130), z: 3 });
+    g.tile(x + 10, y + h - 14, w - 20, 8, rgb(58, 44, 34), { z: 5 }); g.tile(x + 10, y + h - 14, Math.round((w - 20) * k), 8, bar, { z: 4 });
   }
 
   fightHud(F) {

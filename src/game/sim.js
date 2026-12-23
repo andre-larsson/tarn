@@ -93,6 +93,8 @@ export class Sim {
 
   // --- On foot -------------------------------------------------------------------
   canStand(x, z) {
+    // Whoever is already inside something, after the trap was hung up to dry, can only walk out.
+    const deep = W.solidAt(x, z, !this.trap); if (deep > 0 && deep >= W.solidAt(this.x, this.z, !this.trap) - 0.001) return false;
     if (W.onJetty(x, z)) return true;
     const d = W.shoreDist(x, z), i = W.wedge(x, z);
     if (d < 0.6 || W.wet(i) || d > (W.YARD(i) ? 17 : W.OPEN(i) && W.OPEN(i + 1) ? 40.5 : 7.6)) return false;      // over the dunes to the beach
@@ -310,15 +312,19 @@ export class Sim {
         if (f.t > 14) f.st = 'leave';
       } else if (f.st === 'follow') {
         // Interest rises while the lure does what this fish likes, and falls otherwise.
-        const pref = sp.lures[L.id], [a, b] = sp.band, v = this.lv, frac = this.ly / dep;
-        const inBand = v >= a - 0.12 && v <= b + 0.12, inZone = frac >= sp.zone[0] - 0.12 && frac <= sp.zone[1] + 0.05;
-        let k = -0.07 + (inBand ? 0.24 * (0.45 + pref * 0.55) : -0.13) + (inZone ? 0.05 : -0.1);
-        if (sp.pause && this.stillT > 0.15 && this.stillT < 1.6 && this.sinceMove < 1.9) k = 0.42 * sp.pause;
-        if (!worm && this.stillT > 2.4) k -= 0.16;
-        if (d < 5) k -= 0.16;                                      // it can see your boots
-        f.i += k * DT * (worm ? 0.8 : 1.25);
+        const pref = sp.lures[L.id], [a, b] = worm ? [0, 0.2] : sp.band, v = this.lv, frac = this.ly / dep;
+        const near = v < a - 0.25 ? 'faster' : v > b + 0.25 ? 'slower' : '', inBand = v <= b + 0.5 && (v >= a - 0.25 || v >= Math.max(0.15, a - 0.5)), high = frac < sp.zone[0] - 0.15, low = frac > sp.zone[1] + 0.12, still = !worm && this.stillT > 2.4;
+        // Right pace: it comes closer, faster still with its own lure at its own depth.
+        let k = inBand ? 0.3 * (0.6 + pref * 0.4) * (high || low ? 0.55 : 1) * (near ? 0.6 : 1) : -0.16;
+        if (sp.pause && this.stillT > 0.15 && this.stillT < 1.6 && this.sinceMove < 1.9) k = Math.max(k, 0.42 * sp.pause);
+        if (still) k = -0.16;
+        if (d < 4.5) k -= 0.12;                                    // it can see your boots
+        // A short mistake costs nothing, and a fish that has nearly made up its mind waits longer.
+        f.off = k > 0 ? 0 : (f.off || 0) + DT;
+        if (k > 0 || f.off > (f.i > 0.75 ? 1.5 : 1)) f.i += k * DT * (worm ? 0.8 : 1.25);
         f.good = k > 0;
-        f.why = k > 0 ? '' : d < 5 ? 'It can see you' : !worm && this.stillT > 2.4 ? 'Too still' : !inBand ? (v < a ? 'Too slow' : 'Too fast') : !inZone ? (frac < sp.zone[0] ? 'Too high' : 'Too deep') : 'Not its lure';
+        f.why = k > 0 ? '' : d < 4.5 && inBand ? 'It can see you' : still ? 'Too still' : v < a ? 'Too slow' : 'Too fast';
+        f.tip = near ? `Better ${near}` : high ? 'Better deeper' : low ? 'Better higher' : pref < 0.35 ? 'Not its favourite' : '';
         const back = 0.75 + (1 - Math.min(1, f.i)) * 0.9, ux = (this.lx - this.x) / d, uz = (this.lz - this.z) / d;
         this.swim(f, this.lx + ux * back + uz * f.side * 0.5, this.ly + 0.08, this.lz + uz * back - ux * f.side * 0.5, Math.max(0.35, v + (to - back) * 0.9), 120);
         if (f.i >= 1 && to < 2.4) { f.st = 'strike'; f.t = 0; }
@@ -341,7 +347,7 @@ export class Sim {
     const worm = this.L.id === 'worm';
     f.st = 'bite'; f.t = 0;
     // A lure is felt at once. A worm is tasted a few times first.
-    this.bite = { f, nibbles: worm ? 1 + this.rng.int(3) : 0, t: 0, open: !worm, window: (worm ? 1.25 : 0.8) * (this.catches ? 1 : 2), next: this.rng.range(0.4, 0.9), dip: 0, reeled: 0 };
+    this.bite = { f, nibbles: worm ? 1 + this.rng.int(3) : 0, t: 0, open: !worm, window: (worm ? 2 : 1.7) * (this.catches ? 1 : 1.5), next: this.rng.range(0.4, 0.9), dip: 0, reeled: 0 };
     this.fish = this.fish.filter((o) => o === f);
     this.mode = 'bite';
     this.emit(worm ? 'nibble' : 'bite', { f });
@@ -363,11 +369,12 @@ export class Sim {
       return;
     }
     b.dip = 1;
-    if (inp.hit(PAD.CIR) || (inp.y < -0.5 && !this.wasDown)) { this.startFight(f, clamp(1.15 - (b.t / b.window) * 0.55, 0.55, 1)); return; }
+    // The strike button, a pull back, or a new press on the reel: all of them lift the rod.
+    if (inp.hit(PAD.CIR) || inp.hit(PAD.X) || (inp.y < -0.5 && !this.wasDown)) { this.startFight(f, clamp(1.15 - (b.t / b.window) * 0.55, 0.55, 1)); return; }
     this.wasDown = inp.y < -0.5;
     if (b.t > b.window) {
       // Reeling through a bite sometimes hooks the fish by itself, badly.
-      if (b.reeled > 0.3 && this.L.id !== 'worm' && this.rng.f() < 0.45) this.startFight(f, 0.42);
+      if (b.reeled > 0.3 && this.L.id !== 'worm' && this.rng.f() < 0.7) this.startFight(f, 0.45);
       else this.miss('Too late', f);
     }
   }

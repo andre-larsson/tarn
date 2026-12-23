@@ -22,6 +22,7 @@ const store = {                                  // may throw in private windows
 const readOpts = () => { try { return JSON.parse(localStorage.getItem('tarn.opts')) || {}; } catch { return {}; } };
 
 let keys = 0, touch = 0, game = null, screen = null, ctx = null, gain = null, audioAt = 0, last = 0, acc = 0, wait = 0;
+let striking = false;
 
 // --- Input ---------------------------------------------------------------------
 const tapped = new Map();                        // a tap shorter than a frame still counts
@@ -94,6 +95,8 @@ function loop(now) {
   if (!ctx || ctx.state !== 'running') { for (let i = 0; i < dt * game.hz; i++) game.tick(); }
   pump();
   if (drew) screen.show(game.gpu);
+  // On a phone the button itself says that it is time.
+  const q = game.screen.sim, open = !!(q && q.mode === 'bite' && q.bite && q.bite.open); if (open !== striking) { striking = open; document.body.classList.toggle('strike', open); }
 }
 
 function applyOpts(o) { screen.mode = o.output; screen.bars = o.region === 'pal' ? 272 / 240 : 1; try { localStorage.setItem('tarn.opts', JSON.stringify(o)); } catch { /* not kept */ } }

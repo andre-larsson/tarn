@@ -43,6 +43,14 @@ export class UI {
     return w;
   }
 
+  // The same button at twice the size, for the one moment that cannot wait.
+  bigButton(name, x, y, z = 4) {
+    const g = this.g, c = this.cap(name);
+    if (!c) { g.image(TEX[ICON[name]], x, y, 26, 26, { z }); return 26; }
+    const w = Math.max(28, this.width(c, true) + 14); g.tile(x, y, w, 24, rgb(74, 78, 92), { z: z + 1 }); g.tile(x, y + 23, w, 4, rgb(128, 122, 112), { z });
+    this.text(c, x + (w >> 1), y + 1, { big: true, align: 1, z: z - 1 }); return w;
+  }
+
   // Text with buttons in it: "Hold {x} to reel". Wrapped so that the lines come
   // out about as long as each other, instead of leaving one word on the last.
   parts(s) { return s.split(/(\{\w+\})/).filter(Boolean).map((p) => (p[0] === '{' ? { b: p.slice(1, -1) } : { s: p })); }

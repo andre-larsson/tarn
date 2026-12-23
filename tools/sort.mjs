@@ -12,6 +12,7 @@ import { OT, rgb } from '../src/lib/gfx.js';
 import { BODY, FISH } from '../src/game/actor.js';
 import * as W from '../src/game/world.js';
 import { envAt } from '../src/game/env.js';
+import { TEX } from '../src/lib/tex.js';
 import { Sheet } from './png.mjs';
 
 const M = 128, WID = 320, HEI = 240;
@@ -21,6 +22,7 @@ NAMES.set(W.BOAT, 'boat');
 W.PROPS.forEach((p) => NAMES.set(p.model, p.name));
 for (const m of W.LANDMESH) NAMES.set(m, 'ground');
 for (const r of W.ROCKS) NAMES.set(r.model, 'rock');
+const SOLID = new Set([W.BOAT, ...W.PROPS.map((p) => p.model)]), TEXNAME = new Map(Object.entries(TEX).map(([k, t]) => [t, k]));
 
 export function newGame() {
   const G = new Game({ assets: {}, store: { getItem: () => null, setItem() {}, removeItem() {} }, seed: 5 });
@@ -40,8 +42,11 @@ export function compare(G, paint) {
   g.draw = function (model, mt, o = {}) {
     if ((o.sec && o.sec !== OT.WORLD) || model.faces.some((f) => f.semi)) return;
     const name = NAMES.get(model); if (!name) return;
-    const faces = model.faces.map((f) => {
-      const label = f.part ? `${name}, ${f.part}` : name; let id = seen.get(label); if (!id) { id = ids.push(label) - 1; seen.set(label, id); }
+    // On scenery every flat surface counts on its own: a roof and the logs right under it are one
+    // object, but if they swap, it shows. Pieces of the same surface share a colour.
+    const flat = SOLID.has(model) ? planes(model) : null;
+    const faces = model.faces.map((f, n) => {
+      const label = f.part ? `${name}, ${f.part}` : flat ? `${name}, ${flat[n]}` : name; let id = seen.get(label); if (!id) { id = ids.push(label) - 1; seen.set(label, id); }
       const c = rgb((id & 31) << 3 | 4, (id >> 5 & 31) << 3 | 4, 0xfc);
       raster(o.v || model.v, f, mt, id, g.gte.H, zb, ref);
       return { ...f, tex: null, uv: null, c: [c, c, c, c], lod: false };
@@ -60,6 +65,20 @@ export function compare(G, paint) {
     bad++; marks[i] = 1; const k = `${ids[got[i]] || 'nothing'} over ${ids[ref[i]]}`; wrong.set(k, (wrong.get(k) || 0) + 1);
   }
   return { bad, all, wrong, ref, got, marks };
+}
+
+// Names the plane of each face: which way it looks, how far out it is, and its texture.
+const PLANES = new Map();
+function planes(model) {
+  let out = PLANES.get(model); if (out) return out;
+  const v = model.v, P = (i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]];
+  out = model.faces.map((f) => {
+    const [a, b, c] = f.i.slice(0, 3).map(P), u = b.map((q, i) => q - a[i]), w = c.map((q, i) => q - a[i]);
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1, m = n.map((q) => q / l);
+    const way = Math.abs(m[1]) > 0.8 ? (m[1] > 0 ? 'top' : 'underside') : Math.abs(m[0]) > Math.abs(m[2]) ? (m[0] > 0 ? 'side +x' : 'side -x') : m[2] > 0 ? 'side +z' : 'side -z';
+    return `${way} at ${((m[0] * a[0] + m[1] * a[1] + m[2] * a[2]) / M).toFixed(1)}${f.tex ? ` (${TEXNAME.get(f.tex) || '?'})` : ''}`;
+  });
+  PLANES.set(model, out); return out;
 }
 
 function raster(v, f, mt, id, H, zb, out) {
@@ -97,6 +116,19 @@ export const VIEWS = {
     for (let a = 0; a < 48; a++) for (const d of [5.5, 8, 13]) {
       const t = a / 48 * Math.PI * 2, x = C.x + Math.cos(t) * d, z = C.z + Math.sin(t) * d;
       for (const off of [-150, 0, 150]) yield { name: `cabin from ${a * 7.5} at ${d} m`, paint: (sc) => { Object.assign(sc.cam, { x: x * M | 0, y: -(ground(x, z) + 2.1) * M | 0, z: z * M | 0, yaw: (Math.round(Math.atan2(C.x - x, C.z - z) * 2048 / Math.PI) + off) & 4095, pitch: 90, roll: 0 }); sc.setEnv(envAt(12), false); G0.gte.H = 280; sc.outdoor({}); } };
+    }
+  },
+  // Linda stands on every side of every object on land, and the camera follows her as in the game.
+  'close to every object': function* ({ s, p }) {
+    const seen = new Set();
+    for (const P of W.PROPS) {
+      const px = P.x / M, pz = P.z / M; if (/stake|jetty|cabin/.test(P.name) || (P.name === 'bridge' && seen.has(P.name + Math.round(px / 9)))) continue; seen.add(P.name + Math.round(px / 9));
+      const v = P.model.v; let far = 0, mx = 0, mz = 0; for (let i = 0; i < v.length; i += 3) { mx += v[i]; mz += v[i + 2]; } mx /= v.length / 3; mz /= v.length / 3; for (let i = 0; i < v.length; i += 3) far = Math.max(far, Math.hypot(v[i] - mx, v[i + 2] - mz) / M);
+      const q = P.ry * Math.PI / 2048, cx = px + (mx * Math.cos(q) + mz * Math.sin(q)) / M, cz = pz + (mz * Math.cos(q) - mx * Math.sin(q)) / M;
+      for (let a = 0; a < 16; a++) for (const d of [0.55, 1.3, 2.6]) for (const off of [-700, 0, 700, 2048]) {
+        const t = a * Math.PI / 8, x = cx + Math.cos(t) * (far * 0.8 + d), z = cz + Math.sin(t) * (far * 0.8 + d); if (!s.canStand(x, z)) continue;
+        yield { name: `${P.name} from ${a * 22.5}, ${d} m, turned ${off}`, paint: () => { s.x = x; s.z = z; s.yaw = (Math.round(Math.atan2(cx - x, cz - z) * 2048 / Math.PI) + off) & 4095; s.mode = 'walk'; s.speed = 0; p.camp = null; p.place(); p.angler.play('idle'); p.angler.pose = G0.POSES.idle[0].slice(); for (let i = 0; i < 3; i++) p.camera && p.camera(); p.draw(); } };
+      }
     }
   },
   'walking on the jetty and in the yard': function* ({ s, p }) {

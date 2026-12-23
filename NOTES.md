@@ -26,6 +26,7 @@
 - 1.2 to 2.3 ms per frame in a tight loop in Chrome, 30.0 frames per second. Not tested on a real phone.
 - Emulated graphics time 1.5 to 1.7 of 2 vertical blanks on average; about 10% of frames go over and drop to 20 per second.
 - 262 KB of 512 KB sound memory, 42 samples.
+- **Hooking was too finicky** (playtest, 23 December). A follower's bar was green for any gain at all, so it could fill three times slower than it looked; now green is fast, amber is slow and says what would be better, and red falls only after a second. Pace and depth limits are wider, the strike lasts 1.7 s with a lure and 2 s with a worm (was 0.8 and 1.25), and a new press on the reel also strikes. A simulated player who needs a second to react hooks 93 to 100% of casts (was 44 to 73%). The fights did not change.
 - Bots that follow the logbook land 68 to 100% of what they hook. A bot that only reels lands 22% of pike and never Berta. Her fight takes 45 to 65 s.
 
 ## Holes in the lake bed (22 December 2026)
@@ -48,6 +49,7 @@ A playtest found the figure and the cabin buggy, and the game confusing. `tools/
 | Walking round the cabin | 1.1% | 0.07% |
 
 - Causes: body parts closer together than one sorting slot, and doors and windows lying on the wall. Also, props vanished whole near the camera, and the camera went through Linda when she left the cabin.
+- **The wood pile** (playtest, 23 December): its top flickered between logs and roof, and its edge cut through Linda's head. The check above had missed it, because it gave each object one colour; it now tells surfaces apart and also walks round every object. Views of objects painted wrong: 0.64% before, 0.19% after. Nothing but the house and the trees was solid either, so she could stand in the pile. The footprints in `world.js` `SOLIDS` now stop her at the pile, the bench, the lamp, stones and the drying trap.
 - Over the middle of the lake the packet buffer overflowed and polygons were lost. The narrow wedges are now cut less. Slow frames under water went from 19% to 0%.
 - Prompts showed only controller symbols, also to keyboard players. They now follow the device used last (Options, Button names).
 - Hints are steps: each stays until it is done. The game says why a following fish loses interest, what to try after an empty cast, and which fish to go for next.
