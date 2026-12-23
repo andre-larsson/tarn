@@ -93,6 +93,8 @@ export class Play {
       case 'enter': G.door(true); break;
       case 'sit': S.fx('wood', { vol: 0.5 }); this.say('Time goes by. Any button to get up.', 150); this.sitYaw = 0; break;
       case 'trap': S.fx('wood', { vol: 0.4 }); if (s.trap) this.say(s.hour < DAWN || s.hour > 17 ? 'It is in the water. Sleep, and lift it after dawn.' : 'It is in the water. It needs a night.', 120); else G.openTrap(); break;
+      case 'keep': S.fx('wood', { vol: 0.4 }); G.openKeep(); break;
+      case 'released': S.fx('plop', { vol: 0.7 }); S.fx('splash', { vol: 0.3, pitch: 0.8 }); this.splash(e.x, e.z, 0.35); this.fx.push({ k: 'eel', x: e.x, z: e.z, yaw: e.yaw, kg: e.kg, t: 0, life: 150 }); G.autosave(); break;
       case 'haul': S.fx('splash', { vol: 0.3 }); this.toastT = 0; break;
       case 'tug': S.fx('drag', { vol: 0.35, pitch: 0.7 }); S.fx('splash', { vol: 0.45, pan: pan() }); this.splash(e.x, e.z, 0.5); this.shake = 4; G.rumble(0.8, 160); break;
       case 'empty': S.fx('splash', { vol: 0.4 }); this.say(e.light > 0.3 ? 'Empty. The moon was out, and they stayed down.' : 'Empty. Not dark enough, and no rain.', 170); G.autosave(); break;
@@ -335,6 +337,12 @@ export class Play {
     g.gte.setMatrix(sc.cam.view);
     for (const f of this.fx) {
       const k = f.t / f.life;
+      if (f.k === 'eel') {                         // off she goes: at the surface first, then only a shadow
+        const d = f.t / 30 * 1.1, a = f.yaw + (rsin(f.t * 60) >> 5), x = (f.x + sx(f.yaw) * d) * M | 0, z = (f.z + cx(f.yaw) * d) * M | 0, L = fishUnits('eel', f.kg, 1.1), v = Math.round(90 * Math.min(1, (1 - k) * 2));
+        if (f.t < 95) drawFish(sc, 'eel', x, -4, z, a, L, { ph: f.t * 330, amp: 230, fat: 1.7, roll: sx(f.yaw - sc.cam.yaw) < 0 ? -620 : 620, noFog: true }); else sc.flatQuad(TEX.shadow, x, -2, z, L >> 1, rgb(v, v, v), OT.WATER, { semi: 3, rx: 16, ry: a, shift: 11, noFog: true });
+        if (f.t % 12 === 0 && f.t < 110) this.ring(x / M, z / M, 44);
+        g.gte.setMatrix(sc.cam.view); continue;
+      }
       if (f.k === 'ring') { const v = Math.round(130 * (1 - k)); sc.flatQuad(TEX.ring, f.x * M | 0, -3, f.z * M | 0, 12 + k * f.s | 0, rgb(v, v, v), OT.WATER, { semi: 2, shift: 11, noFog: true }); g.gte.setMatrix(sc.cam.view); } else if (f.k === 'crown') { const v = Math.round(140 * (1 - k)); g.billboard(TEX.splash, f.x * M | 0, 6, f.z * M | 0, f.s * (0.7 + k * 0.6) | 0, f.s * Math.sin(Math.min(1, k * 1.6) * 2.6) * 1.3 | 0, { semi: 2, color: rgb(v, v, v), noFog: true, bias: -4 }); } else {
         const t = f.t / 30, y = -(f.vy * t - 4.9 * t * t) * M | 0;
         if (y < 0 && g.gte.point((f.x + f.vx * t) * M | 0, y, (f.z + f.vz * t) * M | 0)) { const S = g.gte.z < 700 ? 2 : 1; g.tile(g.gte.x, g.gte.y, S, S, rgb(200, 214, 224), { sec: OT.WORLD, z: g.gte.z >> 4 }); }
@@ -354,7 +362,7 @@ export class Play {
     if (s.mode === 'walk' || s.mode === 'ready' || this.lureT > 0) this.lureBox(L);
     const btn = [];
     switch (s.mode) {
-      case 'walk': if (s.waterAhead()) btn.push(['x', 'Cast']); if (s.near) btn.push(['o', s.near === 'cabin' ? 'Go in' : s.near === 'trap' ? (s.trapReady ? 'Lift the trap' : 'Eel trap') : 'Sit down']); if (Math.abs(s.speed) > 0.3 && s.speed < 4) btn.push(['s', 'Run']); break;
+      case 'walk': if (s.waterAhead()) btn.push(['x', 'Cast']); if (s.near) btn.push(['o', s.near === 'cabin' ? 'Go in' : s.near === 'trap' ? (s.trapReady ? 'Lift the trap' : 'Eel trap') : s.near === 'keep' ? 'Keep box' : 'Sit down']); if (Math.abs(s.speed) > 0.3 && s.speed < 4) btn.push(['s', 'Run']); break;
       case 'ready': btn.push(['x', 'Hold to cast'], [['left', 'right'], 'Aim'], ['o', 'Back']); break;
       case 'charge': {
         const x = 90, y = 200; ui.gauge(x, y, 140, 9, s.power, rgb(60, 150, 90), s.power > 0.93 ? rgb(255, 240, 150) : rgb(230, 170, 60)); g.tile(x + 130, y - 4, 2, 17, rgb(250, 240, 200), { z: 3 }); break;

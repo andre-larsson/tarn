@@ -332,6 +332,7 @@ export const SLICE_DIR = Array.from({ length: SLICES }, (_, s) => { const a = ((
 export let BOAT = null;
 export const STAKES = [];
 export let TRAP = null;
+export const KEEP = { x: -31.55, z: JETTY.z1 + 0.7 };       // the middle of the keep box
 export const PROPS = [];           // { model, x, y, z, ry, r (cull radius, units), sub }
 const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, model, x: Math.round(x * M), y: Math.round(-y * M), z: Math.round(z * M), ry, sub }; PROPS.push(p); return p; };
 {
@@ -443,13 +444,14 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
   // lead the eels into it. It dries on the bank until it is set. `wx, wz` is its mouth in the water.
   {
     const a = (4.6 / SPOKES) * TWO_PI, ca = Math.cos(a), sa = Math.sin(a), at = (r) => [ca * r, sa * r], R0 = 60 - shoreDist(ca * 60, sa * 60), ry = Math.round(-a * 2048 / Math.PI) & 4095;
+    const OUTWARD = (7.6 / SPOKES) * TWO_PI;       // the way out to the sea
     const bag = new Builder(), hoops = [[0, 0.6], [0.8, 0.52], [1.55, 0.38], [2.2, 0.2]], net = TEX.net;
     for (let k = 0; k + 1 < hoops.length; k++) for (let q = 0; q < 6; q++) {
       const P = ([x, r], j) => { const t = (j / 6) * TWO_PI + 0.3; return [x * M, -Math.cos(t) * r * M, Math.sin(t) * r * M]; }, l = [150, 128, 96, 84, 104, 138][q];
       bag.quad(P(hoops[k], q), P(hoops[k + 1], q), P(hoops[k], q + 1), P(hoops[k + 1], q + 1), { tex: net, uv: uvRect(net, 0, 0, 32, 32), c: [grey(l), grey(l * 0.9), grey(l), grey(l * 0.9)], both: true, open: true });
     }
     const s = at(R0 + 1.3), w = at(R0 - 2.3), dry = [ca * (R0 + 2.7) + sa * 2.6, sa * (R0 + 2.7) - ca * 2.6];
-    TRAP = { bag: bag.done(), ry, x: s[0], z: s[1], wx: w[0], wz: w[1], dry: { x: dry[0], y: ground(...dry) + 0.5, z: dry[1], ry: (ry + 1100) & 4095 }, walls: [], deep: [] };
+    TRAP = { bag: bag.done(), ry, x: s[0], z: s[1], wx: w[0], wz: w[1], out: Math.round(Math.atan2(Math.cos(OUTWARD) * (RADIUS[8] + 4) - w[0], Math.sin(OUTWARD) * (RADIUS[8] + 4) - w[1]) * 2048 / Math.PI) & 4095, dry: { x: dry[0], y: ground(...dry) + 0.5, z: dry[1], ry: (ry + 1100) & 4095 }, walls: [], deep: [] };
     for (let k = 0; k + 1 < STAKES.length; k++) {
       const p = STAKES[k], q = STAKES[k + 1], dx = q.x - p.x, dz = q.z - p.z, top = new Builder(), low = new Builder(), Y = [0, 1.1 * M, 2.2 * M];
       top.quad([0, -0.26 * M, 0], [dx, -0.26 * M, dz], [0, 0, 0], [dx, 0, dz], { tex: net, uv: uvRect(net, 32, 0, 32, 12), both: true, open: true });
@@ -459,7 +461,7 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
   }
   // The keep box, where a live eel waits: planks with holes, afloat beside the jetty.
   const keep = new Builder(); keep.box(0, -0.1, 0, 1.3, 0.16, 0.7, TEX.plank, { shade: [128, 100, 80, 60] }); keep.box(0.45, 0.16, 0.18, 0.85, 0.2, 0.52, null, { col: rgb(74, 60, 46) });
-  prop('keep box', keep.done(), -32.2, 0, JETTY.z1 + 0.35, 60);
+  prop('keep box', keep.done(), KEEP.x - 0.65, 0, KEEP.z - 0.35, 60);
 
   // Rowing boat, tied up beside the jetty.
   const boat = new Builder(), st = [[-1.9, 0.5, 0.3], [-0.9, 0.62, 0.02], [0.4, 0.62, 0], [1.4, 0.42, 0.06], [2.1, 0.04, 0.36]];

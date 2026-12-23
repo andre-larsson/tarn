@@ -198,7 +198,7 @@ export class Logbook {
     T(s.sv, 30, 32, dim); T(s.name, 30, 44, rgb(44, 22, 18), { big: true });
     sc.setEnv(flatEnv(e ? 0x808080 : 0x000000), true); g.gte.H = 280; Object.assign(sc.cam, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }); sc.cam.update();
     drawFish(sc, s.id, -96, -8, 380, 3072 + (e ? Math.sin(this.t * 0.03) * 160 | 0 : 0), 158, { ph: this.t * 60, amp: e ? 60 : 0, fat: loose ? 1.4 : 1, ...(loose && !e ? { noLight: true, tint: 0 } : {}), noFog: true, sec: OT.HUD, shift: 7 });
-    if (e) { T('Caught', 30, 148, dim); T(String(e.n), 74, 148); T('Best', 30, 162, dim); T(`${kgText(e.kg)}, ${e.cm} cm`, 74, 162); T('When', 30, 176, dim); T(`Day ${e.day}, ${clock(e.hour)}`, 74, 176); } else if (black) T('Never landed.', 30, 162, dim);
+    if (e) { T('Caught', 30, 148, dim); T(loose && e.free ? `${e.n}, ${e.free} let go` : String(e.n), 74, 148); T('Best', 30, 162, dim); T(`${kgText(e.kg)}, ${e.cm} cm`, 74, 162); T('When', 30, 176, dim); T(`Day ${e.day}, ${clock(e.hour)}`, 74, 176); } else if (black) T('Never landed.', 30, 162, dim);
     T("Grandfather's notes", 172, 34, dim); const lines = ui.wrap(s.hint, 118); lines.forEach((l, i) => T(l, 172, 52 + i * 14));
     if (loose) { const y = 60 + lines.length * 14; T('In the trap', 172, y, dim); s.tally.forEach(([a, n], i) => { const X = 172 + (i & 1) * 64, Y = y + 15 + (i >> 1) * 14; T(`${a}:`, X, Y); T(String(n), X + 37, Y); }); }
     if (!e && !black) { T('Where', 30, 148, dim); T(s.place, 74, 148); T('When', 30, 162, dim); T(s.when[0].toUpperCase() + s.when.slice(1), 74, 162); T('With', 30, 176, dim); T(s.use[0].toUpperCase() + s.use.slice(1), 74, 176); }
@@ -238,6 +238,21 @@ export class TrapPage {
     ui.text('Tonight', 106, 58, { color: COL.gold }); ui.text(F.moon, 106, 73); ui.text(F.sky, 106, 87);
     ui.text('On the tag, in pencil:', 58, 107, { color: COL.dim }); ui.wrap('"Rain, or no moon. In moonlight, stay in bed."', 204).forEach((l, i) => ui.text(l, 58, 121 + i * 14));
     this.menu.draw(ui, 58, 159, 204);
+  }
+}
+
+// The keep box by the jetty. An eel can stay there, or go.
+export class KeepPage {
+  constructor(game, play) {
+    this.game = game; this.s = play.sim; this.t = 0; const one = this.s.eel.box === 1;
+    this.menu = new Menu([{ label: one ? 'Leave it here' : 'Leave them here', act: () => game.closeOverlay() }, { label: one ? 'Let it go' : 'Let one go', act: () => { game.closeOverlay(); this.s.release(W.KEEP.x + 0.9, W.KEEP.z + 0.9, 330); play.say('It went off towards the reeds, and was gone.', 170); } }]);
+  }
+  step(inp) { this.t++; if (inp.hit(PAD.CIR)) this.game.closeOverlay(); else this.menu.step(inp, this.game.snd); }
+  draw() {
+    const { g, ui, sc } = this.game, n = this.s.eel.box; ui.window(54, 56, 212, 124, { title: 'Keep box', solid: true });
+    sc.setEnv(flatEnv(), true); g.gte.H = 280; Object.assign(sc.cam, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }); sc.cam.update();
+    drawFish(sc, 'eel', 0, -36, 380, 3072 + (Math.sin(this.t * 0.03) * 120 | 0), 190, { ph: this.t * 90, amp: 110, fat: 1.4, noFog: true, sec: OT.HUD, shift: 7 });
+    ui.text(n === 1 ? 'One eel, alive and strong.' : `${n} eels, alive and strong.`, 160, 116, { align: 1 }); this.menu.draw(ui, 68, 139, 184);
   }
 }
 
@@ -393,14 +408,14 @@ export class Trophy {
   step(inp) {
     this.t++; const G = this.game, p = this.play; p.sim.timer += 1 / 30; p.sim.ticks++; p.animate();
     if (this.t === 20) G.snd.fx('shutter', { vol: 0.5 });
-    if (this.t > 40 && (inp.hit(PAD.X) || inp.hit(PAD.CIR) || inp.hit(PAD.START))) { const b = this.c.id === 'berta' && !p.sim.flags.done; p.sim.done(); p.force = true; G.closeOverlay(true); if (b) G.ending(p.sim); else { if (this.c.id === 'eel') { G.autosave(); p.say(this.c.first ? 'It waits in the keep box by the jetty, for now.' : 'One more in the keep box by the jetty.', 150); } else if (this.c.first) G.autosave(); if (this.c.first && p.sim.entries === 7 && !p.sim.flags.red) p.say('Seven pages filled. Time to go inside.', 160); } }
+    if (this.t > 40 && (inp.hit(PAD.X) || inp.hit(PAD.CIR) || inp.hit(PAD.START))) { const b = this.c.id === 'berta' && !p.sim.flags.done; p.sim.done(); p.force = true; G.closeOverlay(true); if (b) G.ending(p.sim); else { if (this.c.id === 'eel') { if (inp.hit(PAD.CIR)) { const T = W.TRAP; p.sim.release(T.wx, T.wz, T.out, this.c.kg); p.say('It turned once, and went out towards the sea.', 170); } else { G.autosave(); p.say(this.c.first ? 'It waits in the keep box by the jetty, for now.' : 'One more in the keep box by the jetty.', 150); } } else if (this.c.first) G.autosave(); if (this.c.first && p.sim.entries === 7 && !p.sim.flags.red) p.say('Seven pages filled. Time to go inside.', 160); } }
   }
   draw() {
     const { ui, g } = this.game, c = this.c, s = byId[c.id], eel = c.id === 'eel', sim = this.play.sim, t = this.t, x = 16 - Math.max(0, 12 - t) * 16;
     if (t > 19 && t < 25) ui.fade((25 - t) / 6, true);
     ui.window(x, 128, 166, 92); ui.text(s.sv, x + 12, 134, { color: COL.dim }); ui.text(s.name, x + 12, 146, { big: true, color: COL.gold });
     const n = Math.min(1, Math.max(0, (t - 14) / 22)); ui.text(kgText(c.kg * n), x + 12, 172); ui.text(`${Math.round(c.cm * n)} cm`, x + 84, 172);
-    if (t > 40) { ui.text(c.first ? 'New page in the logbook!' : c.best ? 'Your best yet!' : `Best: ${kgText((eel ? sim.eel : sim.log[c.id]).kg)}`, x + 12, 188, { color: c.first || c.best ? COL.green : COL.dim }); ui.prompts([['x', eel ? 'Into the keep box' : 'Let it go']], x + 12, 202, 0, true); }
+    if (t > 40) { ui.text(c.first ? 'New page in the logbook!' : c.best ? 'Your best yet!' : `Best: ${kgText((eel ? sim.eel : sim.log[c.id]).kg)}`, x + 12, 188, { color: c.first || c.best ? COL.green : COL.dim }); ui.prompts(eel ? [['x', 'Keep it'], ['o', 'Let it go']] : [['x', 'Let it go']], x + 12, 202, 0, true); }
     // Glints along the fish: single additive crosses that open and close.
     if (c.first && t > 30 && this.play.catchAt) for (let i = 0; i < 5; i++) {
       const a = (t + i * 17) % 48, q = a < 14 ? Math.sin(a / 14 * Math.PI) : 0, r = 1 + (q * 5 | 0), n = (Math.imul((t + i * 17) / 48 | 0, 73) + i * 41) & 127; if (q < 0.1) continue;
@@ -423,7 +438,7 @@ export class Ending {
   }
   draw() {
     const { game: G } = this, ui = G.ui, f = lakeShot(G, this.t, 19.5 + Math.min(1.6, this.t / 1400), 0);
-    if (this.phase === 0) { let left = Math.floor(this.n); const L = ui.wrap(this.pages[this.at], 252); ui.window(22, 152, 276, 32 + L.length * 14); L.forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 34, 163 + i * 14); left -= l.length + 1; }); if (this.n >= this.pages[this.at].length && (this.t >> 3) & 1) ui.button('x', 289 - ui.buttonWidth('x'), 165 + L.length * 14); } else { ui.plate(58, 0, 204, 240); CREDITS.map((l) => (l === 'All fish were let go' && this.sim.eel ? KEPT : l)).forEach((l, i) => { const y = 236 + i * 18 - ((this.t - this.s0) >> 1); if (y > -20 && y < 240 && l) ui.text(l, 160, y, { align: 1, big: i === 0 || i === CREDITS.length - 1, color: i === 0 || CREDITS[i - 1] === '' ? COL.gold : COL.text }); }); }
+    if (this.phase === 0) { let left = Math.floor(this.n); const L = ui.wrap(this.pages[this.at], 252); ui.window(22, 152, 276, 32 + L.length * 14); L.forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 34, 163 + i * 14); left -= l.length + 1; }); if (this.n >= this.pages[this.at].length && (this.t >> 3) & 1) ui.button('x', 289 - ui.buttonWidth('x'), 165 + L.length * 14); } else { ui.plate(58, 0, 204, 240); CREDITS.map((l) => (l === 'All fish were let go' && this.sim.eel && this.sim.eel.box ? KEPT : l)).forEach((l, i) => { const y = 236 + i * 18 - ((this.t - this.s0) >> 1); if (y > -20 && y < 240 && l) ui.text(l, 160, y, { align: 1, big: i === 0 || i === CREDITS.length - 1, color: i === 0 || CREDITS[i - 1] === '' ? COL.gold : COL.text }); }); }
     return f;
   }
 }

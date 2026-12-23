@@ -30,9 +30,10 @@ export class Sim {
     this.log = {};                              // species id -> { n, kg, cm, day, hour }
     this.flags = {};
     this.trap = null;                           // the eel trap in the water: { night, told }
-    this.eel = null;                            // what it has caught: { n, kg, cm, day, hour }
+    this.eel = null;                            // what it has caught: { n, kg, cm, day, hour }, in the keep box and let go: { box, free }
     this.catches = 0; this.casts = 0;
     if (save) Object.assign(this, JSON.parse(JSON.stringify(save)));
+    if (this.eel && this.eel.box === undefined) Object.assign(this.eel, { box: this.eel.n, free: 0 });      // saved before she could let it go
     this.prev = 0; this.events = [];
     this.power = 0; this.aim = 0;
     this.lx = 0; this.lz = 0; this.ly = 0; this.lv = 0;
@@ -118,6 +119,7 @@ export class Sim {
     if (inp.hit(PAD.CIR) && this.near) {
       if (this.near === 'cabin') this.emit('enter');
       else if (this.near === 'trap') this.atTrap();
+      else if (this.near === 'keep') { this.speed = 0; this.yaw = angTo(W.KEEP.x - this.x, W.KEEP.z - this.z); this.emit('keep'); }
       else { this.mode = 'sit'; this.timer = 0; this.speed = 0; this.emit('sit'); }
       return;
     }
@@ -133,6 +135,7 @@ export class Sim {
     if (dist(this.x, this.z, D[0] + 0.9, D[1]) < 1.7) return 'cabin';
     if (dist(this.x, this.z, -42.5, 3.4) < 1.5) return 'bench';
     if (dist(this.x, this.z, W.TRAP.x, W.TRAP.z) < 2) return 'trap';
+    if (this.eel && this.eel.box > 0 && dist(this.x, this.z, W.KEEP.x, W.KEEP.z) < 1.9) return 'keep';
     return null;
   }
   waterAhead() {                                // open water somewhere in front?
@@ -161,6 +164,8 @@ export class Sim {
     this.mode = 'haul'; this.timer = 0; this.speed = 0; this.yaw = angTo(W.TRAP.wx - this.x, W.TRAP.wz - this.z);
     this.haul = { k: 0, tug: 0.6, ...catchOf(this.trap.night, nightOf(this.day, this.hour)) }; this.emit('haul');
   }
+  // Every eel goes into the keep box; from there, or straight from her hands, she can let it go.
+  release(x, z, yaw, kg = this.eel.kg) { this.eel.box--; this.eel.free++; this.emit('released', { x, z, yaw, kg }); }
   _haul(inp) {
     const H = this.haul, pull = inp.has(PAD.X); this.timer += DT;
     if (inp.hit(PAD.CIR) && this.timer > 0.3) { this.mode = 'walk'; this.haul = null; this.emit('cancel'); return; }
@@ -172,7 +177,7 @@ export class Sim {
     this.trap = null; this.haul = null; this.timer = 0;
     if (!H.kg) { this.mode = 'walk'; this.emit('empty', { light: H.light }); return; }
     const old = this.eel, cm = lengthOf(byId.eel, H.kg), best = !old || H.kg > old.kg;
-    this.eel = { n: (old ? old.n : 0) + 1, kg: best ? H.kg : old.kg, cm: best ? cm : old.cm, day: best ? this.day : old.day, hour: best ? this.hour : old.hour };
+    this.eel = { n: (old ? old.n : 0) + 1, kg: best ? H.kg : old.kg, cm: best ? cm : old.cm, day: best ? this.day : old.day, hour: best ? this.hour : old.hour, box: (old ? old.box : 0) + 1, free: old ? old.free : 0 };
     this.caught = { id: 'eel', kg: H.kg, cm, first: !old, best, old: old ? old.kg : 0, time: 0 };
     this.mode = 'caught'; this.emit('caught', this.caught);
   }

@@ -14,13 +14,13 @@ import { MemoryCard } from '../src/game/memcard.js';
 import { Play } from '../src/game/play.js';
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
-import { Trophy, TrapPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title } from '../src/game/screens.js';
+import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title } from '../src/game/screens.js';
 import { Sim } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
 import { CAMS, SPOTS, SOLID, camFor } from '../src/game/cabin-data.js';
 import { night, catchOf, moonAt, forecast } from '../src/game/night.js';
-import { TRAP, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
+import { TRAP, KEEP, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
 import { game, measure, PARTS } from './holes.mjs';
 import { run as sorting, VIEWS } from './sort.mjs';
 import { list, look, problems } from './ui.mjs';
@@ -106,7 +106,7 @@ await test('eel trap: the moon of September 1998, and rain or darkness brings an
   for (let n = 1; n < 60; n++) { const q = night(n), f = forecast(n); if (q.rain > 0.3 || f.moon === 'No moon') assert.ok(q.eel, `night ${n}: ${f.moon}, ${f.sky}`); if (/^(Full|Large)/.test(f.moon) && q.rain === 0) assert.ok(!q.eel, `night ${n}`); }
   assert.equal(catchOf(1, 1), null); assert.equal(catchOf(1, 2).kg, 0); const e = catchOf(1, 4); assert.ok(e.kg > 0.5 && e.kg < 2, 'left out for three nights, the best one counts'); assert.deepEqual(e, catchOf(2, 3));
   const s = new Sim(1); s.hour = 2; s.day = 2; s.setTrap(); assert.equal(s.trap.night, 1, 'after midnight it is still the same night'); s.hour = 4.9; assert.ok(!s.trapReady); s.hour = 5; assert.ok(s.trapReady);
-  const old = new Sim(1, { day: 4, log: {} }); assert.equal(old.trap, null); assert.equal(old.eel, null); s.eel = { n: 1, kg: 1, cm: 82, day: 2, hour: 5 }; assert.deepEqual(new Sim(1, s.toSave()).trap, s.trap); assert.deepEqual(new Sim(1, s.toSave()).eel, s.eel);
+  const old = new Sim(1, { day: 4, log: {} }); assert.equal(old.trap, null); assert.equal(old.eel, null); assert.equal(new Sim(1, { eel: { n: 2, kg: 1, cm: 82, day: 2, hour: 5 } }).eel.box, 2, 'a save from before eels could be let go'); s.eel = { n: 1, kg: 1, cm: 82, day: 2, hour: 5, box: 1, free: 0 }; assert.deepEqual(new Sim(1, s.toSave()).trap, s.trap); assert.deepEqual(new Sim(1, s.toSave()).eel, s.eel);
 });
 await test('gauges: a fish that has only just begun to follow has a reason to show', () => {
   const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); Bot.stand(sim, 'roach'); const play = new Play(G, sim); play.demo = false; G.go(play, true);
@@ -169,7 +169,11 @@ await test('the game: the eel trap, a bright night, a wet night, into the keep b
   go(TRAP.x, TRAP.z); set(); until(() => G.screen.sim.near === 'trap'); step(PAD.CIR); step(0); assert.ok(quiet() && sim.trap, 'nothing to lift yet');
   sleep(); assert.ok(sim.trapReady); haul(); assert.ok(quiet() && !sim.trap && !sim.eel, 'moonlight: empty');
   set(); sleep(); haul(); assert.equal(sim.mode, 'caught'); until(() => G.over[0] instanceof Trophy); until(() => !G.over.length, press(PAD.X)); for (let i = 0; i < 20; i++) step(i < 6 ? PAD.X : 0);
-  assert.ok(quiet(), 'putting the eel away did not cast'); assert.equal(sim.eel.n, 1); assert.equal(sim.entries, 0, 'the eel is not one of the eight'); const s = G.card.read(); assert.equal(s.eel.n, 1); assert.equal(s.trap, null); report();
+  assert.ok(quiet(), 'putting the eel away did not cast'); assert.equal(sim.eel.n, 1); assert.equal(sim.entries, 0, 'the eel is not one of the eight'); const s = G.card.read(); assert.equal(s.eel.n, 1); assert.equal(s.eel.box, 1); assert.equal(s.trap, null);
+  go(KEEP.x, 0.7); assert.equal(sim.spot(), 'keep'); until(() => G.over[0] instanceof KeepPage, press(PAD.CIR)); until(() => !G.over.length, press(PAD.X)); assert.equal(sim.eel.box, 1, 'the first answer leaves it there');
+  for (let i = 0; i < 9; i++) step(0); until(() => G.over[0] instanceof KeepPage, press(PAD.CIR)); step(0); step(PAD.DOWN); step(0); until(() => !G.over.length, press(PAD.X)); step(0); assert.deepEqual([sim.eel.box, sim.eel.free, G.card.read().eel.free], [0, 1, 1]); for (let i = 0; i < 160; i++) step(0); assert.ok(quiet() && sim.near !== 'keep', 'nothing left in the box');
+  sim.trap = { night: 4, told: 1 }; sim.day = 6; sim.hour = 7; go(TRAP.x, TRAP.z); haul(); assert.equal(sim.mode, 'caught'); until(() => G.over[0] instanceof Trophy); for (let i = 0; i < 50; i++) step(0); until(() => !G.over.length, press(PAD.CIR)); for (let i = 0; i < 160; i++) step(i < 6 ? PAD.CIR : 0);
+  assert.ok(quiet(), 'letting it go did not open the trap again'); assert.deepEqual([sim.eel.n, sim.eel.box, sim.eel.free], [2, 0, 2]); report();
 });
 group = 'menus';
 await test('packet buffer: room to spare with the lure high over the middle of the lake', () => {
