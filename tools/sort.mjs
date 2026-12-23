@@ -18,11 +18,11 @@ import { Sheet } from './png.mjs';
 const M = 128, WID = 320, HEI = 240;
 const NAMES = new Map(Object.entries(BODY).map(([k, m]) => [m, `Linda's ${k}`]));
 for (const [k, m] of Object.entries(FISH)) NAMES.set(m, `fish (${k})`);
-NAMES.set(W.BOAT, 'boat'); NAMES.set(W.BILGE, 'water in the boat'); W.OAR.forEach((m) => NAMES.set(m, 'oar'));
+NAMES.set(W.BOAT, 'sunk boat'); NAMES.set(W.AFLOAT, 'boat'); NAMES.set(W.BILGE, 'water in the boat'); W.OAR.forEach((m) => NAMES.set(m, 'oar'));
 W.PROPS.forEach((p) => NAMES.set(p.model, p.name));
 for (const m of W.LANDMESH) NAMES.set(m, 'ground');
 for (const r of W.ROCKS) NAMES.set(r.model, 'rock');
-const SOLID = new Set([W.BOAT, ...W.PROPS.map((p) => p.model)]), TEXNAME = new Map(Object.entries(TEX).map(([k, t]) => [t, k]));
+const SOLID = new Set([W.BOAT, W.AFLOAT, ...W.PROPS.map((p) => p.model)]), TEXNAME = new Map(Object.entries(TEX).map(([k, t]) => [t, k]));
 
 export function newGame() {
   const G = new Game({ assets: {}, store: { getItem: () => null, setItem() {}, removeItem() {} }, seed: 5 });

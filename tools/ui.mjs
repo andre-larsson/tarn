@@ -18,7 +18,7 @@ import { Sim } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { SPECIES, byId, lengthOf } from '../src/game/species.js';
 import { SPOTS } from '../src/game/cabin-data.js';
-import { TRAP, KEEP, BENCHES, MOORING } from '../src/game/world.js';
+import { TRAP, KEEP, BENCHES, MOORING, HOME } from '../src/game/world.js';
 import { Sheet, writePNG } from './png.mjs';
 
 const cabin = await unpackCabin(), feast = await unpackFeast();
@@ -57,6 +57,10 @@ add('beside the boat', (G) => { const [s, p] = lake(G, 'perch', { hour: 17, log:
 add('rowing', (G) => { const [s] = afloat(G, { log: six }, { x: -30, z: 2, yaw: 1024, ph: 0.2, l: 1, r: 1 }); freeze(s); }, { n: 60 });
 add('rowing, by the shore', (G) => { const [s] = afloat(G, {}, { x: MOORING.x + 3, z: MOORING.z - 3, yaw: 1400 }); s.near = 'shore'; s.timer = 9; freeze(s); }, { n: 60 });
 for (const [n, hour] of [['now', 17], ['too early', 12]]) add(`the middle, ${n}`, (G) => { const [s, p] = afloat(G, { hour, log: six }); p.event({ t: 'middle' }); freeze(s); });
+for (const [n, leak, o] of [['filling', 0.62, {}], ['about to sink', 0.9, { last: true }]]) add(`the boat, ${n}`, (G) => { const [s, p] = afloat(G, { log: six.slice(0, 4) }, { leak }); p.event({ t: 'filling', ...o }); freeze(s); });
+add('the boat, leaks', (G) => { const [s] = afloat(G, { log: six.slice(0, 4) }, { leak: 0.3 }); s.flags.h_row = 1; freeze(s); }, { n: 60 });
+add('lure out, nearly full', (G) => { const [s, p] = afloat(G, {}, { leak: 0.9 }); cast(s, 18, 2); p.event({ t: 'filling', last: true }); freeze(s); });
+add('sunk', (G) => { const [s, p] = lake(G, 'perch', { hour: 17, log: six }); s.x = HOME - 40.5; s.z = 1.6; p.event({ t: 'sunk' }); freeze(s); }, { n: 60 });
 add('fight from the boat', (G) => { const [s] = afloat(G); fight(s, { d: 7 }); freeze(s); }, { n: 60 });
 add('map, boat out', (G) => { const [m] = afloat(G, { log: six }); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });
 add('map, boat left', (G) => { const [m] = lake(G, 'perch', { hour: 18, log: six }); Object.assign(m.boat, { x: 30, z: -28, yaw: 600 }); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });

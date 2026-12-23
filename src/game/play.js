@@ -7,11 +7,11 @@ import { OT, rgb } from '../lib/gfx.js';
 import { envAt, envUnder } from './env.js';
 import { DAWN } from './night.js';
 import { Angler, drawFish, drawLure } from './actor.js';
-import { PAD, REEL, TIRED, SLACK, TIGHT, RED, PERFECT, GOOD } from './sim.js';
+import { PAD, REEL, SINKS, TIRED, SLACK, TIGHT, RED, PERFECT, GOOD } from './sim.js';
 import { byId, lengthOf, nextPage, choices, cycle } from './species.js';
 import { COL } from './ui.js';
 import * as W from './world.js';
-import { oar, swing, inBoat, SEAT } from './boat.js';
+import { oar, swing, inBoat, SEAT, WARN } from './boat.js';
 import { Rng } from './rng.js';
 
 const M = 128, H0 = 280, CLOSE = 326;           // a longer lens for her and the reel: less of the forest to draw
@@ -32,6 +32,7 @@ export const HINTS = {
   ready: 'Hold {x}. Let go near the white line.', water: 'Hold {x} to reel in. Watch for a fish behind the lure.',
   boat: 'Press {o} to get into the boat. It takes you out to the middle of the lake.',
   row: 'Row with {up} {left} {right}. Press {x} to stop and cast.', shore: 'Press {o} to go ashore. The boat waits for you here.',
+  leak: 'The boat leaks. Go ashore to empty it before the bar is full, or it sinks.',
   worm: 'Wait. Small dips are only nibbles. When the float goes under, strike with {o}.',
   tap: 'Hold {x} to reel fast. Tap it to reel slowly. Let go to stop.',
   follow: 'It is following. Fill the bar to make it bite.',
@@ -57,7 +58,7 @@ export class Play {
     this.angler = new Angler(); this.rng = new Rng(31);
     this.demo = o.demo || false;
     this.fx = []; this.toastT = 0; this.toast = ''; this.under = true; this.isUnder = false; this.force = true;
-    this.camp = null; this.strikeT = 0; this.shake = 0; this.foot = 0; this.wind = 0; this.out = 0; this.zip = [0, 0, 1]; this.stop = 0; this.burst = null; this.biteAt = [160, 120]; this.beat = 0; this.jingle = 0; this.follow = 0; this.zoom = H0; this.sitYaw = 0; this.seat = sim.mode === 'row' ? 1 : 0; this.sloshIn = 60;
+    this.camp = null; this.strikeT = 0; this.shake = 0; this.foot = 0; this.wind = 0; this.out = 0; this.zip = [0, 0, 1]; this.stop = 0; this.burst = null; this.biteAt = [160, 120]; this.beat = 0; this.jingle = 0; this.follow = 0; this.zoom = H0; this.sitYaw = 0; this.seat = sim.mode === 'row' ? 1 : 0; this.sloshIn = 60; this.dark = 0;
     this.hintKey = ''; this.hintT = 0; this.mode = '';
     this.place();
   }
@@ -102,10 +103,10 @@ export class Play {
   teach() {
     const s = this.sim, m = s.mode;
     const chased = m === 'water' && s.fish.some((f) => f.st === 'follow');
-    const k = m === 'row' ? (s.near === 'shore' && s.timer > 4 ? 'shore' : 'row') : m === 'walk' && s.near === 'boat' && !s.flags.h_boat && s.catches ? 'boat' : m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased && s.L.id !== 'worm' ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : s.flags.h_water ? 'tap' : 'water') : m === 'fight' ? LESSONS.find((q) => !s.flags['h_' + q]) || '' : m === 'bite' && !s.bite.open ? 'worm' : '';
+    const k = m === 'row' ? (s.near === 'shore' && s.timer > 4 ? 'shore' : s.flags.h_row ? 'leak' : 'row') : m === 'walk' && s.near === 'boat' && !s.flags.h_boat && s.catches ? 'boat' : m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased && s.L.id !== 'worm' ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : s.flags.h_water ? 'tap' : 'water') : m === 'fight' ? LESSONS.find((q) => !s.flags['h_' + q]) || '' : m === 'bite' && !s.bite.open ? 'worm' : '';
     if (k !== this.hintKey) { this.learned(this.hintKey); this.hintKey = ''; }       // what it was about is over
     if (k) this.hint(k);
-    if ((m === 'fight' || k === 'tap') && this.hintT > LESSON) this.learned(k);
+    if ((m === 'fight' || k === 'tap' || k === 'row' || k === 'leak') && this.hintT > LESSON) this.learned(k);
     if (k === 'water' && s.timer > 6) this.learned(k);
     if (k === 'worm' && s.timer > 12) this.learned('worm');
     if (m === 'walk' && s.catches > 0) for (const q of ['walk', 'face']) s.flags['h_' + q] = 1;
@@ -117,10 +118,13 @@ export class Play {
       case 'enter': G.door(true); break;
       case 'sit': S.fx('wood', { vol: 0.5 }); this.say(nextPage(s) ? 'Time goes by until something new bites. Any button to get up.' : 'Time goes by. Any button to get up.', 150); this.sitYaw = 0; this.camp = null; break;
       case 'board': S.fx('wood', { vol: 0.6, pitch: 0.8 }); S.fx('slosh', { vol: 0.5 }); S.fx('splash', { vol: 0.2, pitch: 0.8 }); this.toastT = 0; this.camp = null; this.ring(s.x, s.z, 150); break;
-      case 'ashore': S.fx('wood', { vol: 0.5, pitch: 0.9 }); S.fx(W.onJetty(s.x, s.z) ? 'wood' : 'grass', { vol: 0.5 }); this.toastT = 0; this.camp = null; this.ring(s.boat.x, s.boat.z, 150); break;
+      case 'ashore': S.fx('wood', { vol: 0.5, pitch: 0.9 }); S.fx(W.onJetty(s.x, s.z) ? 'wood' : 'grass', { vol: 0.5 }); this.toastT = 0; this.camp = null; this.ring(s.boat.x, s.boat.z, 150); if (e.full) { S.fx('splash', { vol: 0.6, pitch: 0.7 }); S.fx('slosh', { vol: 0.6 }); this.say('You tip the water out of the boat.', 90); } break;
+      case 'filling': S.fx('slosh', { vol: 0.8, pitch: 0.7 }); S.fx('no', { vol: e.last ? 0.6 : 0.3 }); if (e.last) { this.shake = 5; G.rumble(0.7, 300); } this.say(e.last ? 'It is about to sink! Go ashore!' : 'The boat is filling up. Go ashore to empty it.', 130); break;
+      case 'sink': S.play('lost'); this.jingle = 150; S.fx('splash', { vol: 0.9, pitch: 0.6 }); S.fx('slosh', { vol: 0.9, pitch: 0.6 }); this.splash(s.x, s.z, 1.2); this.toastT = 0; this.shake = 8; G.rumble(1, 400); break;
+      case 'sunk': this.place(); this.dark = 1; this.say('The boat sank. You swam ashore, and a neighbour towed it back to the jetty.', 220); break;
       case 'middle': S.fx('bell', { vol: 0.2, pitch: 1.5 }); { const n = nextPage(s), z = n && n.s.boat; this.say(z ? `The middle of the lake. ${n.now ? `Press {x} and cast for ${n.s.name.toLowerCase()}.` : `The ${n.s.name.toLowerCase()} bites from ${clock(n.from)}.`}` : 'The middle of the lake.', 130); } break;
       case 'stroke': S.fx('splash', { vol: e.hard ? 0.2 : 0.14, pitch: 1.2 + this.rng.f() * 0.2, rev: false }); S.fx('creak', { vol: 0.13, pitch: 0.55 + this.rng.f() * 0.08, rev: false }); break;
-      case 'lift': S.fx('plop', { vol: 0.12, pitch: 1.35 + this.rng.f() * 0.3, rev: false }); for (const q of this.blades()) { this.ring(q[0], q[1], 40); for (let i = 0; i < 3; i++) this.fx.push({ k: 'drop', x: q[0], z: q[1], y: 0, vx: this.rng.range(-0.4, 0.4), vz: this.rng.range(-0.4, 0.4), vy: 1.2, t: 0, life: 14 }); } break;
+      case 'lift': S.fx('plop', { vol: 0.12, pitch: 1.35 + this.rng.f() * 0.3, rev: false }); for (const q of this.blades()) { this.ring(q[0], q[1], 46); for (let i = 0; i < 3; i++) this.fx.push({ k: 'drop', x: q[0], z: q[1], y: 0, vx: this.rng.range(-0.4, 0.4), vz: this.rng.range(-0.4, 0.4), vy: 1.2, t: 0, life: 14 }); } break;
       case 'bump': S.fx('wood', { vol: 0.5, pitch: 0.7 }); S.fx('slosh', { vol: 0.4 }); this.shake = 3; G.rumble(0.3, 80); break;
       case 'biting': S.fx('bell', { vol: 0.25, pitch: 1.5 }); this.say(`Now biting: ${e.s.name}. ${e.s.place}, ${e.s.use}.`, 150); break;
       case 'trap': S.fx('wood', { vol: 0.4 }); if (s.trap) this.say(s.hour < DAWN || s.hour > 17 ? 'It is in the water. Sleep, and lift it after dawn.' : 'It is in the water. It needs a night.', 120); else G.openTrap(); break;
@@ -182,7 +186,7 @@ export class Play {
   }
   ring(x, z, s) { this.fx.push({ k: 'ring', x, z, t: 0, life: 40, s }); }
 
-  blades() { const b = this.sim.boat; return [1, -1].map((k) => { const [a, , q] = oar(b, k).blade; return inBoat(b, a, q); }); }
+  blades() { const b = this.sim.boat; return [1, -1].map((k) => { const [a, , q] = oar(b, k).at(1.3); return inBoat(b, a, q); }); }
 
   // --- The figure -----------------------------------------------------------------
   animate() {
@@ -190,13 +194,14 @@ export class Play {
     m.x = s.x * M | 0; m.z = s.z * M | 0; m.y = -s.floor * M | 0; m.yaw = s.yaw; m.oars = null;
     // In the boat she sits with her back to the bow, and gets up and turns round to cast.
     if (s.aboard) {
-      this.seat += ((s.mode === 'row' ? 1 : 0) - this.seat) * 0.3; const [x, z] = inBoat(s.boat, SEAT * this.seat); m.x = x * M | 0; m.z = z * M | 0; m.y += this.sc.bob; m.yaw = (s.yaw + Math.round(2048 * this.seat)) & 4095;
+      if (s.mode !== 'sink') this.seat += ((s.mode === 'row' ? 1 : 0) - this.seat) * 0.3; const [x, z] = inBoat(s.boat, SEAT * this.seat); m.x = x * M | 0; m.z = z * M | 0; m.y += this.sc.bob; m.yaw = (s.yaw + Math.round(2048 * this.seat)) & 4095;
     }
-    m.speed = 0; m.bend *= 0.7; m.bendX *= 0.7; m.showRod = s.mode !== 'caught' && s.mode !== 'sit' && s.mode !== 'haul' && s.mode !== 'row';
+    m.speed = 0; m.bend *= 0.7; m.bendX *= 0.7; m.showRod = s.mode !== 'caught' && s.mode !== 'sit' && s.mode !== 'haul' && s.mode !== 'row' && s.mode !== 'sink';
     let lean = 0, side = 0;
     if (this.strikeT > 0) { this.strikeT--; m.play('strike'); m.bend = 60; } else switch (s.mode) {
       case 'walk': if (Math.abs(s.speed) > 0.25) { m.speed = s.speed * 0.42; if (m.anim !== 'walk') m.at = 0; m.play('walk'); } else m.play('idle'); break;
       case 'row': m.play('row'); m.reach = 0.5 - swing(s.boat) * (s.boat.l + s.boat.r) * 0.25; break;
+      case 'sink': m.play(s.timer < 0.5 && this.seat > 0.5 ? 'row' : 'float'); lean = (rsin(s.ticks * 130) * 60) >> 12; side = (rsin(s.ticks * 90) * 90) >> 12; if (s.timer > 1.4) m.y += (rsin(s.ticks * 110) * 5) >> 12; break;
       case 'ready': m.play('ready'); break;
       case 'charge': m.play('windup'); m.bend = s.power * 26; break;
       case 'cast': m.play(s.timer < 0.45 ? 'throw' : 'hold'); m.bend = s.timer < 0.2 ? -20 : 4; break;
@@ -228,7 +233,8 @@ export class Play {
     // Line running out: while the fish runs, and for a moment when it is hooked. It is a loop, so somebody has to stop it.
     if (this.zip[0] > 0) { this.zip[0]--; S.bed('drag', this.zip[1], this.zip[2]); } else if (F && F.st === 'run' && F.T > 30) S.bed('drag', 0.18 + F.T * 0.002, 0.7 + F.T * 0.008);
     if (!this.isUnder) S.nature(h, w.rain);
-    if (s.aboard && !this.isUnder && --this.sloshIn < 0) { this.sloshIn = 70 + this.rng.int(90); S.fx('slosh', { vol: 0.12 + s.boat.leak * 0.16 + Math.abs(s.boat.v) * 0.02, pitch: 0.85 + this.rng.f() * 0.3, pan: this.rng.range(-0.3, 0.3), rev: false }); }
+    if (s.mode === 'sink' && s.ticks % 5 === 0 && s.timer < 2.4) { const q = () => this.rng.range(-1.1, 1.1), x = s.x + q(), z = s.z + q(); S.fx('plop', { vol: 0.35, pitch: 0.6 + this.rng.f() * 0.6 }); this.ring(x, z, 70); if (s.ticks % 15 === 0) this.splash(x, z, 0.5); }
+    if (s.aboard && s.mode !== 'sink' && !this.isUnder && --this.sloshIn < 0) { this.sloshIn = 70 + this.rng.int(90); S.fx('slosh', { vol: 0.12 + s.boat.leak * 0.16 + Math.abs(s.boat.v) * 0.02, pitch: 0.85 + this.rng.f() * 0.3, pan: this.rng.range(-0.3, 0.3), rev: false }); }
     // Three rising notes lead up to the moment to strike: the third one is it.
     if (s.mode === 'bite' && s.bite.open) for (const b = s.bite; this.beat < 3 && b.t >= b.meet - (2 - this.beat) * b.meet * 0.36; this.beat++) { S.fx('bell', { vol: 0.26 + this.beat * 0.07, pitch: [1.5, 1.78, 2.25][this.beat] }); S.fx('rim', { vol: 0.4 }); this.game.rumble(0.5 + this.beat * 0.2, 90); this.shake = 2; this.ring(s.lx, s.lz, 30); }
     if (this.turned0) S.fx('tick', { vol: 0.16 + this.wind * 0.1, pitch: 0.8, rev: false });       // and one click for every turn of the handle
@@ -251,6 +257,7 @@ export class Play {
     const lakeRoom = (x, z) => { let d = lakeDepth(x, z); for (let i = 0; i < 8; i++) d = Math.min(d, lakeDepth(x + rcos(i * 512) / 8192, z + rsin(i * 512) / 8192)); return d; };
     switch (s.mode) {
       case 'row': p = over(5.3, 2.75, 0.5); p[1] = Math.max(p[1], W.ground(p[0], p[2]) + 1.5); t = [s.x + fx * 3.2, 0.75, s.z + fz * 3.2]; glide = 0.1; if (this.game.lookBack) { p = over(-4.6, 2, 0.4); t = [s.x, 0.9, s.z]; } break;
+      case 'sink': p = [s.x - fx * 4.8 + rx * 1.1, 2.4, s.z - fz * 4.8 + rz * 1.1]; t = [s.x, 0.35, s.z]; glide = 0.08; break;
       case 'ready': case 'charge': p = over(3, 2.25, 0.85); t = [s.x + fx * 8, y0 + 0.75, s.z + fz * 8]; break;
       case 'cast': p = over(3, 2.25, 0.85); t = [s.lx, Math.max(0.2, -s.ly * 0.6), s.lz]; glide = 0.22; break;
       case 'water': case 'bite': {
@@ -337,7 +344,7 @@ export class Play {
       sc.outdoor({ rain: w.rain });
       g.gte.setMatrix(sc.cam.view);
       if (!s.aboard) sc.flatQuad(TEX.shadow, m.x, m.y - 3, m.z, 44, rgb(70, 70, 70), OT.WORLD, { semi: 3, bias: -2, noFog: true });
-      m.draw(sc);
+      m.draw(sc, { wade: s.mode === 'sink' });
       g.gte.setMatrix(sc.cam.view);
       const tip = m.rodTip, lc = rgb(150, 156, 160);
       if (s.mode === 'ready' || s.mode === 'charge' || s.mode === 'walk' || (s.mode === 'cast' && s.timer <= 0.2)) {
@@ -360,7 +367,9 @@ export class Play {
       this.effects(s);
     }
     if (s.mode === 'bite') { g.gte.setMatrix(sc.cam.view); if (g.gte.point(s.lx * M | 0, this.isUnder ? s.ly * M | 0 : -8, s.lz * M | 0)) this.biteAt = [clamp(g.gte.x, 80, 240), clamp(g.gte.y, 100, 150)]; }
-    this.hud(e);
+    // Darkness over the way to the shore.
+    const dark = s.mode === 'sink' ? clamp((s.timer - SINKS + 0.7) / 0.6, 0, 1) : (this.dark = Math.max(0, this.dark - 0.05)); if (dark > 0) this.ui.fade(dark);
+    if (s.mode !== 'sink') this.hud(e);
     if (this.burst) this.hit(this.burst);
   }
 
@@ -454,7 +463,7 @@ export class Play {
     if (!this.demo && !(this.lureT > 0) && (s.mode === 'charge' || s.mode === 'cast' || s.mode === 'water' || (s.mode === 'bite' && !s.bite.open))) ui.prompts([['s', 'Cancel cast']], 299, 16, 2);
     if (btn.length && !this.demo) ui.prompts(btn, 160, this.game.meter ? 192 : 211);
     if ((s.mode === 'bite' && s.bite.open) || (F && this.jumping(F))) return;                   // nothing else to read now
-    const top = s.mode === 'walk' || s.mode === 'row' ? 92 : 62;                        // on foot the plate with the goals is above it
+    const top = s.mode === 'row' ? 105 : s.mode === 'walk' ? 92 : 62;                        // on foot the plate with the goals is above it
     if (this.toastT > 0) ui.note(this.toast, top, { color: this.toastT < 8 ? COL.dim : COL.text });
     else if (this.lureT > 0) ui.note(L.note, top); else if (this.hintKey && this.hintT > 20 && !s.flags['h_' + this.hintKey] && HINTS[this.hintKey] && !this.demo) ui.note(HINTS[this.hintKey], top, { color: rgb(140, 126, 86) });
   }
@@ -462,8 +471,12 @@ export class Play {
   // Day and hour, and while walking the page to go for next.
   clock() {
     const { ui, sim: s } = this, w = s.weather(), sky = w.rain > 0.05 ? 'Rain' : w.cloud > 0.4 ? 'Overcast' : '', a = `Day ${s.day}  ${clock(s.hour)}${sky ? '  ' + sky : ''}`, n = (s.mode === 'walk' || s.mode === 'row') && !this.demo ? goal(s) : null;
-    const more = n && others(s), l = n ? [a, ...n, ...(more ? [more] : [])] : [a]; ui.plate(14, 13, Math.max(...l.map((t) => ui.richWidth(t))) + 10, l.length * 13 + 4 + (more ? 1 : 0));
+    // Afloat it also shows how full the boat is.
+    const more = n && others(s), l = n ? [a, ...n, ...(more ? [more] : [])] : [a], leak = s.leaking && !this.demo, h = l.length * 13 + 4 + (more ? 1 : 0); ui.plate(14, 13, Math.max(leak ? 106 : 0, ...l.map((t) => ui.richWidth(t))) + 10, h + (leak ? 12 : 0));
     l.forEach((t, i) => ui.rich(t, 18, 15 + i * 13, { color: i === 1 ? COL.gold : i ? rgb(118, 122, 126) : COL.text }));
+    if (!leak) return;
+    const v = s.boat.leak, y = 12 + h, k = v >= WARN[1] ? 2 : v >= WARN[0] ? 1 : 0, on = k < 2 || s.ticks & 8;
+    ui.text('Leak', 18, y, { color: [rgb(118, 122, 126), COL.gold, COL.hot][k] }); ui.gauge(46, y + 4, 76, 5, v, [rgb(50, 80, 120), rgb(150, 100, 40), rgb(150, 40, 24)][k], on ? [rgb(110, 160, 200), rgb(230, 180, 80), rgb(255, 90, 60)][k] : rgb(120, 40, 26));
   }
 
   // The tackle on the line, between the two buttons that change it.

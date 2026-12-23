@@ -126,6 +126,8 @@ const P = {
   net: [[14, 300, 0, -60, 0, -700, 60, -120, -300, -90, -760, -380, 520, 160, 420, 700, 0]],
   // Both ends of a stroke: leaning out to the stern, and pulled up to her. The stroke says how far between them she is.
   row: [[51, 390, 0, -190, 0, -560, 70, -200, -560, -70, -200, -900, 640, -900, 640, 0, 0], [51, -170, 0, 70, 0, 120, 150, -900, 120, -150, -900, -900, 700, -900, 700, 0, 0]],
+  // In the water, with her arms out on it.
+  float: [[0, 80, 0, -60, 0, -260, 760, -160, -260, -760, -160, 0, 0, 0, 0, 0, 0]],
   sit: [[34, 60, 0, 0, 0, -260, 60, -700, -260, -60, -700, -900, 900, -900, 900, 420, 0]],
 };
 export const POSES = P;
@@ -179,6 +181,7 @@ export class Angler {
     const mid = view.t[2] + ((vm[6] * this.x + vm[7] * (this.y - (HEIGHT >> 1)) + vm[8] * this.z) >> 12), own = !o.sec && g.openTable(TABLE, mid - (TABLE >> 1));
     const opt = { lit: true, tint: 0x808080, sec: o.sec || OT.WORLD, noFog: o.noFog, bias: 0, shift: own ? 0 : 4 };
     const put = (model, m, closer = 0) => {
+      if (o.wade && m.t[1] > 8) return;          // under the surface, which has been painted already
       g.gte.setLights(m, e.dirs, e.cols, e.back);
       // Palettes already carry the time of day, so textured pieces get white light.
       mulMatrix(view, m, V);

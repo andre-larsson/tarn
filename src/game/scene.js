@@ -4,7 +4,7 @@ import { rsin, rcos, matrix, mulMatrix, rotMatrix, scaleMatrix } from '../hw/gte
 import { TEX, uvRect, buildCluts, cyclePalette } from '../lib/tex.js';
 import { OT, rgb, mulRgb, lerpRgb, winFor } from '../lib/gfx.js';
 import * as W from './world.js';
-import { inBoat, oar } from './boat.js';
+import { inBoat, oar, settle, waterline, inboard, BLADE } from './boat.js';
 import { Rng } from './rng.js';
 
 const M = W.M;
@@ -371,26 +371,35 @@ export class Scene {
   // jetty. Between strokes and while she fishes the oars lie inside it.
   get bob() { return (rsin(this.t * 40) * 4) >> 12; }
   rowboat() {
-    const g = this.g, t = this.t, B = this.boat || W.MOORING, x = B.x * M | 0, z = B.z * M | 0, y = 14 + this.bob, ry = B.yaw - 1024; if (this.depthOf(x, z) > 60 * M) return;
+    const g = this.g, t = this.t, B = this.boat || W.MOORING, x = B.x * M | 0, z = B.z * M | 0, y = 14 + this.bob + (settle(B) * M | 0), ry = B.yaw - 1024, far = this.depthOf(x, z); if (far > 60 * M) return;
     const o = { rx: (rsin(t * 31) * 24) >> 12, rz: ((rsin(t * 26) * 26) >> 12) + (B.surge || 0), tint: 0x808080 };
-    this.object(W.BOAT, x, y, z, ry, { ...o, sub: 320, cuts: 1 });
-    // It stands level, whatever the boat does, and a little higher at the end that is down.
-    if (this.depthOf(x, z) < 24 * M) this.object(W.BILGE, x, y - (0.07 + 0.09 * (B.leak === undefined ? 0.35 : B.leak)) * M | 0, z, ry, { rx: (rsin(t * 57) * 40) >> 12, rz: (rsin(t * 47) * 22) >> 12, tint: mulRgb(g.tint, 0x909090) });
-    if (g.t.mirror) this.object(W.BOAT, x, 10, z, ry, { s: 4096, sy: -4096, sec: OT.MIRROR, shift: 6, tint: mulRgb(g.tint, 0x606060) });
-    if (this.depthOf(x, z) > 30 * M) return;
+    if (B.down > 0.06) {                       // under the surface: painted before the ripples, and darker the deeper it is
+      // (Textures take their colour from the palette, so it has to be mixed into the corners.)
+      const k = Math.min(1, B.down / 1.5), v = (a, b) => a + (b - a) * k | 0, deep = rgb(v(78, 10), v(116, 34), v(116, 44)), S = this._sunk || (this._sunk = { v: W.BOAT.v, faces: W.BOAT.faces.map((f) => ({ ...f, c: f.c.slice() })) });
+      S.faces.forEach((f, i) => W.BOAT.faces[i].c.forEach((c, q) => { f.c[q] = mulRgb(c, deep); }));
+      this.object(S, x, y, z, ry, { ...o, rz: o.rz - (Math.min(1, B.down) * 260 | 0), sec: OT.MIRROR, shift: 6, sub: 320, cuts: 1 }); return;
+    }
+    W.sinkTo(waterline(B)); this.object(W.AFLOAT, x, y, z, ry, { ...o, sub: 320, cuts: 1 });
+    // What has leaked in stands level, whatever the boat does. Above the seats it is painted after them.
+    if (far < 24 * M) { const h = inboard(B); W.fillTo(h); this.object(W.BILGE, x, y, z, ry, { rx: (rsin(t * 57) * 36) >> 12, rz: (rsin(t * 47) * 20) >> 12, bias: h > 0.35 ? -3 : 0, tint: mulRgb(g.tint, 0x909090) }); }
+    if (g.t.mirror) this.object(W.AFLOAT, x, -y, z, ry, { s: 4096, sy: -4096, sec: OT.MIRROR, shift: 6, tint: mulRgb(g.tint, 0x606060) });
+    if (far > 30 * M) return;
     const at = ([along, up, side]) => { const [px, pz] = inBoat(B, along, side); return [px * M, y - up * M, pz * M]; };
     for (const side of [1, -1]) {
-      const q = B.rowing ? oar(B, side) : { lock: [-1.05, 0.38, side * 0.4], blade: [0.52, 0.42, side * 0.47] };
-      this.stick(W.OAR, at(q.lock), at(q.blade), 1);
+      if (!B.rowing) { const a = at([-1.05, 0.38, side * 0.4]), b = at([0.52, 0.42, side * 0.47]); this.stick(W.OAR[0], a, b, 0, 0.66); this.stick(W.OAR[1], a, b, 0.66, 1); continue; }
+      // Cut where it meets the water. What is under it belongs to the picture before the ripples, and is as green as the lake.
+      const q = oar(B, side), a = at(q.lock), b = at(q.blade), cut = q.wet / BLADE, wet = { sec: OT.MIRROR, shift: 6, tint: mulRgb(g.tint, 0x545a40) };
+      for (const [model, from, to] of [[W.OAR[0], -0.325, 0.06], [W.OAR[0], 0.06, 0.66], [W.OAR[1], 0.66, 1]]) { if (from < cut) this.stick(model, a, b, from, Math.min(to, cut)); if (to > cut) this.stick(model, a, b, Math.max(from, cut), to, wet); }
+      if (cut < 1) { const [fx, , fz] = at(q.at(q.wet)), r = 16 + (rsin(t * 300) >> 10); this.flatQuad(TEX.ring, fx | 0, -3, fz | 0, r, rgb(150, 156, 160), OT.WATER, { semi: 2, shift: 11, noFog: true }); }
     }
     if (B.rowing) { const a = at([-0.5, 0.4, 0.2]), b = at([-2.7, 1, 0.34]), c = rgb(116, 44, 32); g.gte.setMatrix(this.cam.view); g.line3(a.map(Math.round), b.map(Math.round), mulRgb(c, g.tint), {}); }        // the rod, out of the way over the stern
   }
-  // Models along +Z, turned to point from `a` to `b`.
-  stick(models, a, b, lift) {
+  // A model 1 m long along +Z, laid on the line from `a` to `b`, from one part of the way to another.
+  stick(model, a, b, from, to, o = {}) {
     const d = b.map((v, i) => v - a[i]), n = Math.hypot(...d) || 1, f = d.map((v) => v / n), h = Math.hypot(f[0], f[2]) || 1, r = [f[2] / h, 0, -f[0] / h], u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
-    if (this.depthOf(a[0] | 0, a[2] | 0) < 40) return;
-    for (let i = 0; i < 3; i++) { O.m[i * 3] = r[i] * 4096 | 0; O.m[i * 3 + 1] = u[i] * 4096 | 0; O.m[i * 3 + 2] = f[i] * 4096 | 0; O.t[i] = a[i] | 0; }
-    mulMatrix(this.cam.view, O, MV); for (const m of models) this.g.draw(m, MV, { bias: -lift, tint: 0x808080 });
+    const p = a.map((v, i) => v + d[i] * from), long = (n * (to - from)) / M; if (long < 0.01 || this.depthOf(p[0] | 0, p[2] | 0) < 40) return;
+    for (let i = 0; i < 3; i++) { O.m[i * 3] = r[i] * 4096 | 0; O.m[i * 3 + 1] = u[i] * 4096 | 0; O.m[i * 3 + 2] = f[i] * 4096 * long | 0; O.t[i] = p[i] | 0; }
+    mulMatrix(this.cam.view, O, MV); this.g.draw(model, MV, { bias: -1, tint: 0x808080, ...o });
   }
 
   flag() {

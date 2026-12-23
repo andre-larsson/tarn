@@ -346,7 +346,7 @@ export const SLICE_DIR = Array.from({ length: SLICES }, (_, s) => { const a = ((
 
 // --- Buildings and props -------------------------------------------------------------------
 // The wreck on the bottom has the same mesh as the boat by the jetty.
-export let BOAT = null, BILGE = null;
+export let BOAT = null, AFLOAT = null, BILGE = null, sinkTo = null, fillTo = null;
 export const OAR = [];
 export const STAKES = [];
 export let TRAP = null;
@@ -490,30 +490,53 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
   // inside behind whoever is in it.
   const boat = new Builder(), ribs = [[-1.9, 0.5, 0.5, 0.3, 0.12], [-0.95, 0.62, 0.46, 0.38, 0.03], [0, 0.64, 0.45, 0.4, 0], [0.95, 0.54, 0.48, 0.28, 0.04], [1.6, 0.32, 0.54, 0.12, 0.13], [2.08, 0.03, 0.62, 0.02, 0.32]];
   const tarred = rgb(104, 76, 56), low = rgb(58, 44, 36), bare = rgb(150, 122, 92), wet0 = rgb(84, 70, 56), edge = rgb(206, 190, 160), plankUV = uvRect(TEX.plank, 0, 0, 64, 32);
-  const pq = (x, y, z) => [x * M, -y * M, z * M];
+  const pq = (x, y, z) => [x * M, -y * M, z * M], cuts = [], outer = () => cuts.push(boat.faces.length - 1);
   for (let i = 0; i + 1 < ribs.length; i++) {
     const [x0, w0, t0, b0, k0] = ribs[i], [x1, w1, t1, b1, k1] = ribs[i + 1];
     for (const s of [1, -1]) {
       const a = pq(x0, t0, s * w0), b = pq(x1, t1, s * w1), c = pq(x0, k0, s * b0), d = pq(x1, k1, s * b1), e = pq(x0, t0 + 0.02, s * Math.max(0, w0 - 0.06)), f = pq(x1, t1 + 0.02, s * Math.max(0, w1 - 0.06));
       const out = { tex: TEX.plank, uv: plankUV, c: [tarred, tarred, low, low] }, inn = { tex: TEX.plank, uv: plankUV, c: [bare, bare, wet0, wet0], lift: -4 }, rim = { c: [edge, edge, edge, edge], lift: 1, both: true };
-      if (s > 0) { boat.quad(b, a, d, c, out); boat.quad(a, b, c, d, inn); } else { boat.quad(a, b, c, d, out); boat.quad(b, a, d, c, inn); }
+if (s > 0) { boat.quad(b, a, d, c, out); outer(); boat.quad(a, b, c, d, inn); } else { boat.quad(a, b, c, d, out); outer(); boat.quad(b, a, d, c, inn); }
       boat.quad(a, b, e, f, rim);
     }
     boat.quad(pq(x0, k0 + 0.03, b0), pq(x1, k1 + 0.03, b1), pq(x0, k0 + 0.03, -b0), pq(x1, k1 + 0.03, -b1), { tex: TEX.plank, uv: plankUV, c: [wet0, wet0, wet0, wet0], lift: -7 });
     boat.quad(pq(x0, k0, -b0), pq(x1, k1, -b1), pq(x0, k0, b0), pq(x1, k1, b1), { c: [low, low, low, low], lift: -8 });      // the underside, for the fish
   }
-  boat.quad(pq(-1.9, 0.5, 0.5), pq(-1.9, 0.5, -0.5), pq(-1.9, 0.12, 0.3), pq(-1.9, 0.12, -0.3), { tex: TEX.plank, uv: plankUV, c: [tarred, tarred, low, low], both: true });
-  for (const [x, w, y] of [[-1.6, 0.5, 0.36], [0.32, 0.58, 0.34], [1.3, 0.38, 0.42]]) boat.box(x, y - 0.05, -w, x + 0.28, y, w, TEX.plank, { lift: -1, shade: [150, 100, 96, 60] });
+  boat.quad(pq(-1.9, 0.5, 0.5), pq(-1.9, 0.5, -0.5), pq(-1.9, 0.12, 0.3), pq(-1.9, 0.12, -0.3), { tex: TEX.plank, uv: plankUV, c: [tarred, tarred, low, low], both: true }); outer();
+  for (const [x, w, y] of [[-1.6, 0.5, 0.36], [0.32, 0.58, 0.34], [1.3, 0.38, 0.42]]) boat.box(x, y - 0.05, -w, x + 0.28, y, w, TEX.plank, { shade: [150, 100, 96, 60] });
   BOAT = boat.done();
-  // What has leaked in, a sheet of water that follows the bottom. It is moved up and down as it fills.
-  const bilge = new Builder(), dim = rgb(58, 78, 84);
-  for (let i = 0; i < 3; i++) { const [x0, , , b0] = ribs[i], [x1, , , b1] = ribs[i + 1], q = 0.06; bilge.quad(pq(x0 + (i ? 0 : 0.12), 0, b0 + q), pq(x1, 0, b1 + q), pq(x0 + (i ? 0 : 0.12), 0, -b0 - q), pq(x1, 0, -b1 - q), { c: [dim, dim, dim, dim], semi: 1, both: true, lift: -6 }); }
+  // As it is drawn from above: the outside is cut off at the waterline, which climbs as the boat fills.
+  // The water is painted before it, so without the cut the whole side would show.
+  AFLOAT = { v: new Int16Array(BOAT.v), faces: BOAT.faces.map((f, k) => (cuts.includes(k) ? { ...f, uv: f.uv.slice() } : f)) };
+  sinkTo = (line) => {
+    const v = BOAT.v, w = AFLOAT.v;
+    for (const k of cuts) {
+      const F = BOAT.faces[k];
+      for (const [a, b, q] of [[F.i[0], F.i[2], 5], [F.i[1], F.i[3], 7]]) {
+        const T = -v[a * 3 + 1] / M, K = -v[b * 3 + 1] / M, part = Math.max(0, Math.min(1, (T - line) / (T - K)));
+        for (let n = 0; n < 3; n++) w[b * 3 + n] = Math.round(v[a * 3 + n] + (v[b * 3 + n] - v[a * 3 + n]) * part);
+        AFLOAT.faces[k].uv[q] = Math.round(F.uv[q === 5 ? 1 : 3] + (F.uv[q] - F.uv[q === 5 ? 1 : 3]) * part);
+      }
+    }
+  };
+  // What has leaked in: a sheet of water in small pieces, so that those in front of her boots cover them.
+  // `fillTo` spreads it as wide as the boat is at that height.
+  const bilge = new Builder(), rows = 14, at = (x) => { let i = 0; while (i < ribs.length - 2 && ribs[i + 1][0] < x) i++; const t = (x - ribs[i][0]) / (ribs[i + 1][0] - ribs[i][0]); return ribs[i].map((q, n) => q + (ribs[i + 1][n] - q) * t); };
+  for (let i = 0; i <= rows; i++) for (let k = 0; k < 3; k++) bilge.vert(0, 0, 0);
+  for (let i = 0; i < rows; i++) for (let k = 0; k < 2; k++) { const q = [i * 3 + k + 1, i * 3 + k + 4, i * 3 + k, i * 3 + k + 3]; bilge.face(q, { c: q.map((n) => ((n % 3 === 1) !== ((n / 3 | 0) % 3 === 1) ? rgb(74, 100, 110) : rgb(48, 68, 76))), semi: 1, both: true, lift: -2 }); }
   BILGE = bilge.done();
-  // An oar in two pieces, for the hand and for the water, along +Z from the rowlock.
-  const loom = new Builder(), blade = new Builder(), ash = { col: rgb(186, 152, 104) };
-  loom.box(-0.022, -0.022, -0.52, 0.022, 0.022, 0.1, null, ash); blade.box(-0.02, -0.02, 0.1, 0.02, 0.02, 1.05, null, ash);
-  blade.quad(pq(0, 0.07, 1.05), pq(0, 0.075, 1.6), pq(0, -0.07, 1.05), pq(0, -0.075, 1.6), { c: [rgb(196, 164, 118), rgb(210, 200, 180), rgb(170, 138, 96), rgb(190, 180, 160)], both: true });
-  OAR.push(loom.done(), blade.done());
+  fillTo = (h) => {
+    for (let i = 0; i <= rows; i++) {
+      const x = -1.86 + (3.9 * i) / rows, [, w, t, b, k] = at(x), wide = h < k + 0.03 ? 0 : b + (w - 0.03 - b) * Math.min(1, (h - k) / (t - k));
+      for (let n = 0; n < 3; n++) { const p = (i * 3 + n) * 3; BILGE.v[p] = x * M; BILGE.v[p + 1] = -h * M; BILGE.v[p + 2] = (n - 1) * wide * M; }
+    }
+  };
+  // An oar in three pieces, each 1 m long and along +Z: they are drawn as long as they have to be, so that
+  // they can be cut where the oar meets the water.
+  const shaft = new Builder(), blade = new Builder();
+  shaft.box(-0.02, -0.02, 0, 0.02, 0.02, 1, null, { col: rgb(186, 152, 104) });
+  blade.quad(pq(0, 0.07, 0), pq(0, 0.078, 1), pq(0, -0.07, 0), pq(0, -0.078, 1), { c: [rgb(196, 164, 118), rgb(214, 204, 184), rgb(170, 138, 96), rgb(194, 184, 164)], both: true });
+  OAR.push(shaft.done(), blade.done());
 
   // Boulders: a lumpy eight-sided pebble, reused at every size.
   const rock = new Builder(), ring = [];

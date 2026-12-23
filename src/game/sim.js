@@ -7,7 +7,7 @@ import { Rng } from './rng.js';
 import { SPECIES, LURES, byId, lengthOf, bodyOf, biting } from './species.js';
 import { weatherAt, nightOf, catchOf } from './night.js';
 import * as W from './world.js';
-import { moored, row, rest, ashore, hullDist, REACH, LEAKS } from './boat.js';
+import { moored, row, rest, ashore, hullDist, REACH, FILLS, DRY, WARN, settle } from './boat.js';
 
 export const DT = 1 / 30;
 export const PAD = { SELECT: 1, START: 8, UP: 16, RIGHT: 32, DOWN: 64, LEFT: 128, L2: 256, R2: 512, L1: 1024, R1: 2048, TRI: 4096, CIR: 8192, X: 16384, SQ: 32768 };
@@ -16,6 +16,7 @@ export const BENCH = 40;                        // how much faster time goes by 
 export const REEL = 1.4;                        // metres of line per second with the button held
 export const TIRED = 0.45, SLACK = 14, TIGHT = 70, RED = 88;     // strength under which it can be netted; pull on the line, of 100
 export const PERFECT = 0.1, GOOD = 0.3;           // seconds from the moment the two rings meet, for a strike
+export const SINKS = 3;                          // seconds from the last of it above the water until she stands on the shore
 const WET = 0.1;                                // metres of water over the middle of a fish, at the least
 const TIP = 1.2;                                // metres from the angler to the rod tip
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -177,16 +178,27 @@ export class Sim {
 
   // --- The boat ----------------------------------------------------------------------
   // In the boat she casts, strikes and reels as on land. Only between casts does she row.
-  get floor() { return this.aboard ? 0.02 : W.floorAt(this.x, this.z); }
+  get floor() { return this.aboard ? Math.max(-1.02, 0.02 - settle(this.boat)) : W.floorAt(this.x, this.z); }
   idle() { this.mode = this.aboard ? 'row' : 'walk'; if (this.aboard) this.yaw = this.boat.yaw; }
   board() {
     this.aboard = true; this.land = null; this.known = null; this.mode = 'row'; this.timer = 0; this.speed = 0; this.near = null;
     Object.assign(this.boat, { v: 0, w: 0, ph: 0 }); this.x = this.boat.x; this.z = this.boat.z; this.yaw = this.boat.yaw; this.emit('board');
   }
   afloat() {
-    const b = this.boat; b.leak = Math.min(1, b.leak + DT / LEAKS);
+    const b = this.boat, was = b.leak;
     if (this.mode !== 'row' && this.mode !== 'fight') rest(b);
     this.x = b.x; this.z = b.z;
+    if (!this.leaking) return;
+    b.leak = Math.min(1, was + DT / FILLS);
+    WARN.forEach((k, i) => { if (was < k && b.leak >= k) this.emit('filling', { last: i === WARN.length - 1 }); });
+    if (b.leak >= 1) { this.mode = 'sink'; this.timer = 0; this.fish = []; this.bite = null; this.near = this.land = null; this.yaw = b.yaw; this.emit('sink'); }
+  }
+  get leaking() { return this.aboard && ['row', 'ready', 'charge', 'cast', 'water'].includes(this.mode); }
+  // Down it goes. She swims ashore, to where she began on the first day, and nothing is lost but the way out.
+  _sink() {
+    this.timer += DT; this.boat.down = 0.5 * Math.max(0, this.timer - 0.3) ** 1.6;
+    if (this.timer < SINKS) return;
+    this.aboard = false; this.boat = moored(); this.x = W.HOME - 40.5; this.z = 1.6; this.yaw = 1024; this.speed = 0; this.mode = 'walk'; this.emit('sunk');
   }
   // She does not step out where the button would then mean something else than the boat.
   clearOf(x, z) { return dist(x, z, W.TRAP.x, W.TRAP.z) > 2 && !(this.eel && this.eel.box > 0 && dist(x, z, W.KEEP.x, W.KEEP.z) < 1.9) && !W.BENCHES.some((b) => dist(x, z, b.x, b.z) < 1.5); }
@@ -202,7 +214,7 @@ export class Sim {
     if (inp.hit(PAD.L1)) this.nextLure(-1);
     if (inp.hit(PAD.CIR) && this.land) {
       const [x, z] = this.land; this.yaw = angTo(x - b.x, z - b.z); this.x = x; this.z = z;
-      this.aboard = false; this.near = null; this.mode = 'walk'; this.speed = 0; Object.assign(b, { v: 0, w: 0, ph: 0, l: 0, r: 0 }); this.emit('ashore'); return;
+      const full = b.leak > 0.25; this.aboard = false; this.near = null; this.mode = 'walk'; this.speed = 0; Object.assign(b, { v: 0, w: 0, ph: 0, l: 0, r: 0, leak: Math.min(b.leak, DRY) }); this.emit('ashore', { full }); return;
     }
     if (inp.hit(PAD.X)) {
       if (this.stock[this.L.id] <= 0) { this.emit('nolure'); return; }
