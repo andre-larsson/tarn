@@ -489,18 +489,18 @@ export class Play {
 // What to do next, in short lines: which fish, where and with what, and when. Some things go before
 // any fish, unless the player has chosen one.
 const special = (s) => {
-  if (s.trapReady) return ['Next: the eel trap', 'Lift it at Gropahålet'];
-  if (s.log.berta) return s.flags.feast ? null : ['Next: the ålagille', 'Lay the table in the house'];
-  if (s.entries >= 7 && !s.flags.red) return ['Next: the last page', 'Look at the photo in the house'];
+  if (s.trapReady) return ['The eel trap', 'Lift it at Gropahålet'];
+  if (s.log.berta) return s.flags.feast ? null : ['The ålagille', 'Lay the table in the house'];
+  if (s.entries >= 7 && !s.flags.red) return ['The last page', 'Look at the photo in the house'];
   return null;
 };
 export const hours = (n) => (n.now ? `now until ${clock(n.to)}` : `from ${clock(n.from)}`);
 export function goal(s) {
   const n = nextPage(s), first = special(s); if (first && !(n && n.own)) return first; if (!n) return null;
-  const w = hours(n); return [`Next: ${n.s.name}`, `${n.s.place}, ${n.s.use}`, w[0].toUpperCase() + w.slice(1) + (n.now || n.also.length ? '' : '. Sit on a bench.')];
+  const w = hours(n); return [n.s.name, `${n.s.place}, ${n.s.use}`, w[0].toUpperCase() + w.slice(1) + (n.now || n.also.length ? '' : '. Sit on a bench.')];
 }
 // One button goes through all of them.
 export const otherFish = (s) => cycle(s, !!special(s));
-export function others(s) { const n = nextPage(s); return special(s) && !(n && n.own) ? (choices(s).length ? '{t} Other fish' : '') : n && n.of > 1 ? `{t} Other fish  ${n.at} of ${n.of}` : ''; }
+export function others(s) { const n = nextPage(s); return special(s) && !(n && n.own) ? (choices(s).length ? '{t} Cycle active quests' : '') : n && n.of > 1 ? `{t} Cycle active quests  ${n.at}/${n.of}` : ''; }
 
 export { PAD };

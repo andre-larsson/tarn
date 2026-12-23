@@ -16,7 +16,7 @@ Address: https://a403.space/tarn/
 | ✕ | X, Space, K | Take out the rod | Hold to cast. Hold to reel fast, tap to reel slowly |
 | ○ | C, L | Use, sit down | Twitch, strike, net |
 | □ | Z, Shift, J | Run | Cancel the cast |
-| △ | V, I | Show another fish: where, when, bait | Change view |
+| △ | V, I | Cycle active quests: which fish, where, when, bait | Change view |
 | L1, R1 | Q, E | Change lure | |
 | Start | Enter, Esc | Pause | Pause |
 

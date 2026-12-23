@@ -40,7 +40,7 @@ export class Boot {
     if (t > 34) {
       const s = 'A403', c = Math.min(1, (t - 34) / 24), W2 = [...s].reduce((a, ch) => a + ui.width(ch, true) + 4, -4); let x = 160 - (W2 >> 1);
       [...s].forEach((ch, i) => { const v = Math.max(0, Math.min(1, c * 2.4 - i * 0.14)); if (v > 0) ui.text(ch, x, 142 + Math.round((1 - v) * 10), { big: true, color: rgb(130 * v, 140 * v, 150 * v) }); x += ui.width(ch, true) + 4; });
-      if (t > 66) ui.text('a403.space, 1998', 160, 170, { align: 1, color: rgb(130, 140, 150) });
+      if (t > 66) ui.text('a403.space, 2026', 160, 170, { align: 1, color: rgb(130, 140, 150) });
     }
   }
 }
@@ -108,7 +108,7 @@ export class Title {
     const gx = (t * 5) % 520; if (gx < 256) g.sprite(TEX.logo, 32 + gx, y, { u: gx, w: Math.min(14, 256 - gx), semi: 2, z: 3, color: rgb(90, 90, 90) });
     const tag = ui.width('Eight fish. One of them remembers.') + 12; ui.plate(160 - (tag >> 1), 103, tag, 15);
     ui.text('Eight fish. One of them remembers.', 160, 104, { align: 1, color: rgb(214, 206, 184) });
-    if (!this.menu) { ui.plate(92, 162, 136, 25); ui.plate(124, 211, 72, 15); if ((t >> 4) & 1 || t < 30) ui.text(ui.keys ? 'PRESS ENTER' : 'PRESS START', 160, 164, { big: true, align: 1 }); ui.text('1998 A403', 160, 212, { align: 1, color: rgb(140, 142, 144) }); } else {
+    if (!this.menu) { ui.plate(92, 162, 136, 25); ui.plate(124, 211, 72, 15); if ((t >> 4) & 1 || t < 30) ui.text(ui.keys ? 'PRESS ENTER' : 'PRESS START', 160, 164, { big: true, align: 1 }); ui.text('2026 A403', 160, 212, { align: 1, color: rgb(140, 142, 144) }); } else {
       const n = this.menu.list.length, top = this.sure ? 34 : 0, h = n * 17 + 16 + top; ui.window(58, 126, 204, h); this.menu.draw(ui, 70, 135 + top, 180, { step: 17 });
       if (this.sure) ['A new game replaces your save', `from day ${G.save.day}, ${Object.keys(G.save.log).length} of 8 fish.`].forEach((l, i) => ui.text(l, 74, 135 + i * 14, { color: COL.gold }));
     }
@@ -286,7 +286,7 @@ export class Controls {
   constructor(game) { this.game = game; }
   step(inp) { if (inp.any) { this.game.snd.fx('move'); this.game.closeOverlay(); } }
   draw() {
-    const ui = this.game.ui, keys = ui.keys, rows = [[['up', 'down', 'left', 'right'], 'Walk and turn, aim, lean', 'Arrows'], ['x', 'Cast, reel, choose', 'X, Space'], ['o', 'Strike, twitch, net, use, back', 'C'], ['s', 'Run, cancel a cast', 'Z, Shift'], ['t', 'Other fish, view of the lure', 'V'], ['L1', 'Last lure', 'Q'], ['R1', 'Next lure', 'E'], ['start', 'Pause', 'Enter']];
+    const ui = this.game.ui, keys = ui.keys, rows = [[['up', 'down', 'left', 'right'], 'Walk and turn, aim, lean', 'Arrows'], ['x', 'Cast, reel, choose', 'X, Space'], ['o', 'Strike, twitch, net, use, back', 'C'], ['s', 'Run, cancel a cast', 'Z, Shift'], ['t', 'Cycle quests, view of the lure', 'V'], ['L1', 'Last lure', 'Q'], ['R1', 'Next lure', 'E'], ['start', 'Pause', 'Enter']];
     ui.window(16, 24, 288, 178, { title: 'Controls' });
     ui.keys = false;
     rows.forEach(([b, what, key], i) => {
@@ -313,7 +313,7 @@ export class MapPage {
     note(25, 6, 'Reeds'); note(40, 5, 'Lilies'); T('River', river[0] + 15, 28); T('Gropahålet', mouth[0] + 13, mouth[1] + 1); T('Dunes', 269, 116, { align: 1 }); T('Eel trap', 236, 94); note(49, 5, 'Mud');
     // The forest, a tree here and there, where no name or road is in the way.
     for (let k = 0; k < 280; k++) {
-      const i = (k * 0.618 * 64) % 64, d = 9 + (k * 7.31) % 26, [x, y] = at(i, d); if (W.OPEN(i | 0) || (i > 27.5 && i < 37.5) || (i > 15.5 && i < 21) || x < 22 || x > 280 || y < 44 || y > 198 || (x < 84 && y > 96 && y < 140) || (x < 200 && y > 184)) continue;
+      const i = (k * 0.618 * 64) % 64, d = 9 + (k * 7.31) % 26, [x, y] = at(i, d); if (W.OPEN(i | 0) || (i > 27.5 && i < 37.5) || (i > 15.5 && i < 21) || x < 22 || x > 280 || y < 44 || y > 198 || (x < 84 && y > 96 && y < 140) || (x < 244 && y > 184)) continue;
       g.tri(x - 3, y + 3, x + 3, y + 3, x, y - 5, rgb(84, 100, 74), { z: 9 });
     }
     const c = P(-55, 8), J = P(W.JETTY.x0, 0), J2 = P(W.JETTY.x1, 0); g.tile(c[0], c[1], 16, 11, rgb(84, 60, 44), { z: 6 }); T('House', c[0], c[1] + 12); T('Jetty', J2[0] - 6, J2[1] + 5); g.tile(J[0], J[1] - 1, J2[0] - J[0], 3, rgb(90, 70, 50), { z: 6 });
