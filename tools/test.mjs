@@ -11,7 +11,7 @@ import { MDEC } from '../src/hw/mdec.js';
 import { TRICKS } from '../src/lib/gfx.js';
 import { Game, PAD } from '../src/game/game.js';
 import { MemoryCard } from '../src/game/memcard.js';
-import { Play, HINTS } from '../src/game/play.js';
+import { Play, HINTS, advice } from '../src/game/play.js';
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
 import { FeastPage, feastPages, invitation, unpackFeast } from '../src/game/feast.js';
@@ -131,6 +131,7 @@ await test('reeling: one button, held for fast and tapped for slow, and a tired 
   for (const f of SPECIES) if (f.lures.worm !== 1) assert.equal(REEL <= f.band[1] + 0.25 && REEL >= f.band[0] - 0.25, f.id !== 'zander', f.id); assert.ok(byId.zander.band[1] >= 0.7);
   const wind = (S, id = 'perch') => { const s = out(); s.startFight(s.makeFish(byId[id], s.lx, s.lz, 3), 1); Object.assign(s.fight, { S, st: 'rest', t: 9, d: 14 }); const d = s.fight.d; for (let i = 0; i < 15; i++) { s.fight.S = S; s.step(PAD.X); } return (d - s.fight.d) * 2; };
   for (const id of ['perch', 'berta']) assert.ok(wind(0.2, id) > wind(1, id) * 2, `${id}: ${wind(1, id)} ${wind(0.2, id)}`); assert.ok(wind(0.2) > 4);
+  const near = (d) => { const s = out(); s.startFight(s.makeFish(byId.perch, s.lx, s.lz, 3), 1); Object.assign(s.fight, { S: 0.2, st: 'rest', t: 9, d, last: true }); s.step(PAD.X); return s.fight.wind; }; assert.ok(near(4) > near(12) * 0.65 && near(4) < near(12) * 0.8, 'a bit slower at her feet');
 });
 await test('a first fight: three lessons, each long enough to read, and nothing on top of "Lower the rod"', () => {
   const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); while (G.snd.loadNext()); Bot.stand(sim, 'trout'); const play = new Play(G, sim), ui = G.ui, time = {}; G.go(play, true); for (let i = 0; i < 12; i++) G.frame(0);
@@ -148,6 +149,17 @@ await test('solid things: she cannot walk into them, the camera stays out of the
   for (const q of SOLIDS) for (const k of seen) assert.equal(inside(q, Math.round(k / 1000) * step, (k - Math.round(k / 1000) * 1000) * step), 0, q.name);
   // Hung up to dry around her, the net lets her out again.
   s.trap = null; s.x = NETDRY.x; s.z = NETDRY.z; s.yaw = 0; for (let i = 0; i < 60; i++) s.step(PAD.UP); assert.equal(inside(NETDRY, s.x, s.z), 0, 'she is caught in the net');
+});
+await test('the box by the bar says what to do: wait with a worm, and which way to change with a lure', () => {
+  for (const say of ['', 'Not its favourite', 'Better deeper', 'Better higher']) assert.match(advice('worm', say), /wait$/, say); for (const say of ['Too fast', 'Better slower']) assert.match(advice('worm', say), /^Stop reeling/);
+  assert.equal(advice('plug', ''), 'Good, keep going'); assert.match(advice('plug', 'Better deeper'), /tap/); assert.match(advice('spoon', 'Better deeper'), /sink/); assert.match(advice('jig', 'Too fast'), /tap/); assert.match(advice('spinner', 'Better faster'), /hold/);
+  const deep = (pad) => { const s = new Sim(3); Bot.stand(s, 'zander'); s.lure = 2; const a = s.yaw * Math.PI / 2048; Object.assign(s, { mode: 'water', timer: 1, lx: s.x + Math.sin(a) * 18, lz: s.z + Math.cos(a) * 18, ly: 1, fish: [], spawnIn: 1e9, twitchT: 9, stillT: 0, sinceMove: 9 }); for (let i = 0; i < 150; i++) s.step(pad(i)); return s.ly; };
+  assert.ok(deep((i) => (i % 9 < 4 ? PAD.X : 0)) > deep(() => PAD.X) + 0.3, 'tapping takes a plug deeper');
+  // The whole wait for a roach: the box is there from the first second to the strike, and never praises her for sitting still.
+  const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(36); while (G.snd.loadNext()); Bot.stand(sim, 'roach'); sim.hour = 12; const play = new Play(G, sim), ui = G.ui, seen = []; G.go(play, true); for (let i = 0; i < 12; i++) G.frame(0);
+  sim.mode = 'water'; Object.assign(sim, { timer: 0, lx: sim.x + 10, lz: sim.z, ly: 0.05, lv: 0, pace: 0, fish: [], spawnIn: 1, twitchT: 9, stillT: 0, sinceMove: 9 }); let on = 0, all = 0;
+  const R = ui.rich, T = ui.text, box = (t) => { if (/wait|Wait for/.test(t) && !/dips/.test(t)) { on++; if (seen.at(-1) !== t) seen.push(t); } }; ui.rich = function (t, ...o) { if (o[1] === 174) box(t); return R.call(this, t, ...o); }; ui.text = function (t, ...o) { if (o[1] === 191) box(t); return T.call(this, t, ...o); };
+  for (let i = 0; i < 30 * 60 && !(sim.bite && sim.bite.open); i++) { G.frame(0); if (!(sim.bite && sim.bite.open)) all++; } assert.ok(sim.bite && sim.bite.open, 'a bite'); assert.ok(on >= all - 1, `${on} of ${all} frames`); assert.equal(seen[0], 'Wait for a fish'); assert.equal(seen.at(-1), 'Nibbling, wait');
 });
 await test('gauges: a fish that has only just begun to follow has a reason to show', () => {
   const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); Bot.stand(sim, 'roach'); const play = new Play(G, sim); play.demo = false; G.go(play, true);

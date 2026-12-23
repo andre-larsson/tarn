@@ -427,8 +427,8 @@ export class Sim {
     F.maxT = Math.max(F.maxT, F.T);
 
     // Line in, line out.
-    const heavy = f.kg / (f.kg + 7), spent = clamp((0.65 - F.S) / 0.45, 0, 1);      // a tired fish comes in fast
-    F.wind = reel * (2.1 + 2.9 * spent) * (1 - heavy * 0.45);
+    const heavy = f.kg / (f.kg + 7), spent = clamp((0.65 - F.S) / 0.45, 0, 1), ease = 0.7 + 0.3 * clamp((F.d - 4) / 7, 0, 1);
+    F.wind = reel * (2.1 + 2.9 * spent) * (1 - heavy * 0.45) * ease;       // a tired fish comes in fast, a little slower over the last metres
     let dv = 0;
     if (run) dv = sp.speed * (0.45 + 0.55 * F.S) * (reel ? 0.4 : 1) * (F.counter ? 0.55 : 1) - reel * 0.5 - F.wind * 0.4 * spent;
     else if (!jump) dv = -F.wind - (pull ? 0.35 : 0) + 0.05;

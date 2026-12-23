@@ -35,6 +35,14 @@ export const HINTS = {
   tire: 'Fish: its strength. A tight line wears it down. Below the mark, you can net it.',
 };
 
+// What the fish thinks of the bait, turned into what to do about it.
+export function advice(lure, say) {
+  if (lure === 'worm') return /fast|slower/.test(say) ? 'Stop reeling, let it lie' : say === 'Not its favourite' ? 'Slow to bite, wait' : say === 'It can see you' ? say : 'A fish is near, wait';
+  if (!say) return 'Good, keep going';
+  if (say === 'Better deeper') return lure === 'plug' ? `${say}, tap {x}` : `${say}, let it sink`;        // a plug floats, and dives deepest when reeled slowly
+  return say + (/Too fast|slower/.test(say) ? ', tap {x}' : /Too slow|still|faster/.test(say) ? ', hold {x}' : '');
+}
+
 // A fight teaches one thing at a time, each long enough to read, whatever the fish does.
 const LESSONS = ['line', 'lean', 'tire'], LESSON = 170;
 
@@ -86,7 +94,7 @@ export class Play {
   teach() {
     const s = this.sim, m = s.mode;
     const chased = m === 'water' && s.fish.some((f) => f.st === 'follow');
-    const k = m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : s.flags.h_water ? 'tap' : 'water') : m === 'fight' ? LESSONS.find((q) => !s.flags['h_' + q]) || '' : '';
+    const k = m === 'walk' ? (s.waterAhead() ? 'face' : 'walk') : m === 'ready' || m === 'charge' ? 'ready' : chased && s.L.id !== 'worm' ? 'follow' : m === 'water' ? (s.L.id === 'worm' ? 'worm' : s.flags.h_water ? 'tap' : 'water') : m === 'fight' ? LESSONS.find((q) => !s.flags['h_' + q]) || '' : '';
     if (k !== this.hintKey) this.learned(this.hintKey);
     if (k) this.hint(k);
     if ((m === 'fight' || k === 'tap') && this.hintT > LESSON) this.learned(k);
@@ -118,7 +126,7 @@ export class Play {
       case 'nibble': S.fx('tick', { vol: 0.5, pitch: 1.4 }); G.rumble(0.15, 60); this.ring(s.lx, s.lz, 26); break;
       case 'bite': this.bitten = true; S.fx('thud', { vol: 0.8 }); S.fx('bell', { vol: 0.34, pitch: 2 }); G.rumble(0.9, 260); this.ring(s.lx, s.lz, 50); this.biteT = 0; break;
       case 'miss': S.fx('no'); this.say(e.why === 'Too early' ? 'Too early. That was a nibble.' : 'Too late. Press {o} at once when it bites.', 110); break;
-      case 'refuse': this.turned = true; this.say(`It lost interest. ${ADVICE[e.why] || ''}`.trim(), 100); break;
+      case 'refuse': this.turned = true; this.say(`It lost interest. ${s.L.id === 'worm' && e.why === 'Too fast' ? 'Let the worm lie still.' : ADVICE[e.why] || ''}`.trim(), 100); break;
       case 'hooked': S.fx('drag', { vol: 0.5, tag: 5 }); S.fx('splash', { vol: 0.4 }); this.strikeT = 9; this.shake = 6; G.rumble(1, 250); S.play('fight'); S.layer = 0; this.force = true; this.fightUnder = false; if (e.hold < 0.5) this.say('Barely hooked!', 60); break;
       case 'run': G.rumble(0.5, 200); break;
       case 'rise': this.fightUnder = false; S.fx('bell', { vol: 0.2, pitch: 1.33 }); break;
@@ -383,7 +391,7 @@ export class Play {
         if (worm) btn.push(['x', 'Reel in']); else btn.push(['x', 'Hold or tap to reel'], ['o', 'Twitch'], ['t', 'View']);
         this.pace(s); this.interest(s); break;
       }
-      case 'bite': if (s.bite.open) this.strike(s); break;
+      case 'bite': if (s.bite.open) this.strike(s); else this.interest(s); break;
       case 'haul': ui.gauge(90, 190, 140, 7, s.haul.k, rgb(90, 80, 56), rgb(206, 170, 96)); btn.push(['x', 'Hold to haul'], ['o', 'Back']); break;
       case 'fight': this.fightHud(F); break;
       default:
@@ -421,18 +429,19 @@ export class Play {
     const f = s.fish.find((q) => q.st === 'follow'); if (f) { const [a, b] = f.sp.band.map((v) => clamp(v / REEL, 0, 1) * 40), l = 261 + Math.round(a); ui.g.tile(l, 203, Math.max(6, Math.round(b - a)), 2, rgb(120, 220, 90), { z: 4 }); }
   }
 
-  // How much the fish behind the lure likes it, and if it does not, why.
+  // What to do now, and how close the fish is to biting. A worm only has to lie
+  // still, so there it says to wait, also before a fish comes and while it nibbles.
   interest(s) {
-    let f = null; for (const q of s.fish) if (q.st === 'follow' && (!f || q.i > f.i)) f = q;
-    if (!f) { this.whyT = 0; return; }
+    const { g, ui } = this, x = 110, y = 189, worm = s.L.id === 'worm', nibble = s.mode === 'bite';
+    let f = nibble ? s.bite.f : null; if (!nibble) for (const q of s.fish) if (q.st === 'follow' && (!f || q.i > f.i)) f = q;
+    if (!f) { this.whyT = 0; if (worm && !s.reeling && !(s.pace > 0.2)) { const t = 'Wait for a fish', w = ui.width(t) + 16; ui.plate(160 - (w >> 1), 190, w, 15); ui.text(t, 160, 191, { align: 1 }); } return; }
     if (f !== this.whyF) { this.whyF = f; this.whyT = 0; }           // a new fish has not judged the lure yet
-    this.whyT = f.good ? 0 : this.whyT + 1;
-    const { g, ui } = this, x = 110, y = 189, good = this.whyT < 8 || !f.why, tip = good && f.tip, say = tip || (good ? 'It likes that' : f.why);
-    // About the pace, say what to do with the button.
-    const how = /Too fast|slower/.test(say) ? ', tap {x}' : /Too slow|still|faster/.test(say) ? ', hold {x}' : '', t = s.L.id === 'worm' ? say : say + how, w = Math.max(116, ui.richWidth(t) + 12);
+    this.whyT = f.good || nibble ? 0 : this.whyT + 1;
+    const good = this.whyT < 8 || !f.why, tip = good && !nibble && f.tip, t = nibble ? 'Nibbling, wait' : advice(s.L.id, tip || (good ? '' : f.why)), w = Math.max(116, ui.richWidth(t) + 12), gold = tip || nibble;
     ui.plate(160 - (w >> 1), y - 16, w, 32);
-    ui.rich(t, 160, y - 15, { align: 1, color: tip ? COL.gold : good ? COL.green : COL.hot });
-    ui.gauge(x, y, 100, 7, clamp(f.i, 0, 1), tip ? rgb(120, 90, 40) : good ? rgb(50, 120, 80) : rgb(110, 60, 40), tip ? rgb(230, 180, 80) : good ? rgb(150, 210, 100) : rgb(200, 110, 60));
+    ui.rich(t, 160, y - 15, { align: 1, color: gold ? COL.gold : good ? COL.green : COL.hot });
+    ui.gauge(x, y, 100, 7, nibble ? 1 : clamp(f.i, 0, 1), gold ? rgb(120, 90, 40) : good ? rgb(50, 120, 80) : rgb(110, 60, 40), gold ? rgb(230, 180, 80) : good ? rgb(150, 210, 100) : rgb(200, 110, 60));
+    if (nibble) return;
     const k = this.game.t >> 2 & 1; for (let i = 0; i < 3; i++) g.tile(good ? x + 104 + k + i : x - 5 - k - i, y + i, 1, 7 - i * 2, good ? rgb(150, 210, 100) : rgb(200, 110, 60), { z: 4 });
   }
 
