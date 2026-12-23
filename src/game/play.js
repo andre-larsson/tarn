@@ -23,6 +23,7 @@ export const fishUnits = (id, kg, k = 1.3) => Math.round(lengthOf(byId[id], kg) 
 
 // What to change when a fish turns away.
 const ADVICE = { 'Too slow': 'Reel faster.', 'Too fast': 'Reel slower.', 'Too still': 'Keep it moving.', 'Too high': 'Let it sink first.', 'Too deep': 'Keep it higher.', 'Not its lure': 'Try another lure.', 'It can see you': 'It saw you.' };
+const SHALLOW = 'Too shallow to fish. Turn round and cast out into the lake.';
 // Said once each, while the thing is happening. {x} is drawn as the button.
 export const HINTS = {
   walk: 'Walk with {up} {left} {right}. Go out on the jetty and face the water.', face: 'Good spot. Press {x} to get the rod ready.',
@@ -116,12 +117,12 @@ export class Play {
       case 'tug': S.fx('drag', { vol: 0.35, pitch: 0.7 }); S.fx('splash', { vol: 0.45, pan: pan() }); this.splash(e.x, e.z, 0.5); this.shake = 4; G.rumble(0.8, 160); break;
       case 'empty': S.fx('splash', { vol: 0.4 }); this.say(e.light > 0.3 ? 'Empty. The moon was out, and they stayed down.' : 'Empty. Not dark enough, and no rain.', 170); G.autosave(); break;
       case 'stand': this.force = true; this.toastT = 0; this.camp = null; break;
-      case 'nowater': S.fx('no'); this.say(W.shoreDist(s.x, s.z) > 14 && W.OPEN(W.wedge(s.x, s.z)) ? 'Too shallow here. The fish are in the lake.' : 'Face the water to cast.'); break;
+      case 'nowater': S.fx('no'); this.say(e.shallow ? SHALLOW : W.shoreDist(s.x, s.z) > 14 && W.OPEN(W.wedge(s.x, s.z)) ? 'Too shallow here. The fish are in the lake.' : 'Face the water to cast.'); break;
       case 'nolure': S.fx('no'); this.say(`Out of ${s.L.id === 'worm' ? 'worms' : 'those'}. Get more in the house.`); break;
       case 'lure': S.fx('tick', { vol: 0.8 }); this.lureT = 60; break;
       case 'ready': S.fx('tick', { vol: 0.4, pitch: 0.8 }); break;
       case 'cast': this.turned = this.bitten = false; S.fx('whoosh', { vol: 0.7 }); S.fx('drag', { vol: 0, tag: 5 }); if (e.perfect) { this.say('Clean cast!', 45); S.fx('bell', { vol: 0.16, pitch: 1.5 }); } break;
-      case 'land': S.fx('grass', { vol: 0.9 }); this.say('It landed on dry ground.'); break;
+      case 'land': S.fx('grass', { vol: 0.9 }); this.say(e.shallow ? SHALLOW : 'It landed on dry ground.', e.shallow ? 130 : 90); break;
       case 'splash': S.fx(e.big > 0.7 ? 'splash' : 'plop', { vol: clamp(0.35 + e.big * 0.3, 0.3, 1), pitch: clamp(1.25 - e.big * 0.3, 0.55, 1.2), pan: pan() }); this.splash(e.x, e.z, e.big); if (this.isUnder && e.big < 0.7) S.fx('splash', { vol: 0.25, pitch: 0.6 }); break;
       case 'twitch': S.fx('tick', { vol: 0.35, pitch: 0.7 }); this.angler.twitch = 5; break;
       case 'nibble': S.fx('tick', { vol: 0.5, pitch: 1.4 }); G.rumble(0.15, 60); this.ring(s.lx, s.lz, 26); break;

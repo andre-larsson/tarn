@@ -22,7 +22,7 @@ import { Rng } from '../src/game/rng.js';
 import { SPECIES, byId, biting, nextPage } from '../src/game/species.js';
 import { CAMS, SPOTS, SOLID, camFor } from '../src/game/cabin-data.js';
 import { night, catchOf, moonAt, forecast } from '../src/game/night.js';
-import { TRAP, KEEP, BENCHES, CABIN, SOLIDS, NETDRY, inside, solidAt, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
+import { TRAP, KEEP, BENCHES, RADIUS, CABIN, SOLIDS, NETDRY, inside, solidAt, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
 import { game, measure, PARTS } from './holes.mjs';
 import { run as sorting, VIEWS } from './sort.mjs';
 import { list, look, problems } from './ui.mjs';
@@ -168,6 +168,17 @@ await test('a day at the lake: there is nearly always something to catch, and th
   // Seven pages in a row, at different speeds, always going for the one the game suggests.
   for (const [pace, most] of [[1, 3.5], [1.5, 1], [2, 1], [2.5, 1]]) { let h = 7.2, wait = 0; const sim = { log: {}, flags: {}, get hour() { return h % 24; } }, order = []; for (let n; (n = nextPage(sim));) { if (!n.now) { h += 0.1; wait += 0.1; continue; } order.push(n.s.id); sim.log[n.s.id] = 1; h += pace; } assert.equal(order[0], 'perch'); assert.equal(order.length, 7); assert.ok(wait < most, `${pace} h a page: waits ${wait.toFixed(1)} h, ${order}`); }
   for (const h of [10.1, 11, 12.4, 13.3]) { const n = nextPage({ log: Object.fromEntries(FISH.filter((f) => f !== 'zander').map((f) => [f, 1])), flags: {}, hour: h }); assert.equal(n.now, false); assert.equal(n.from, 16, 'the same time, whenever she asks'); }
+});
+await test('the river: trout bite where it runs out, not perch, and the river itself says that it is too shallow', () => {
+  const at = (i, d) => { const a = i / 64 * Math.PI * 2, r = RADIUS[Math.floor(i)] + d; return [Math.cos(a) * r, Math.sin(a) * r]; }, T = SPECIES.indexOf(byId.trout), P = SPECIES.indexOf(byId.perch);
+  // From either bank, morning to evening. With the perch in the book trout lead clearly, however far the cast; before that, up to 20 m, because beyond it is the perch's own water.
+  for (const log of [{}, { perch: { n: 1 } }]) for (const i of [15.5, 20.5]) for (const h of [7, 9, 12.5, 15, 19]) for (const far of log.perch ? [8, 14, 20, 26, 30] : [8, 14, 20]) for (const turn of [-0.2, 0, 0.2]) {
+    const s = new Sim(1, { log }); s.hour = h; [s.x, s.z] = at(i, 1); const a = Math.atan2(-s.x, -s.z) + turn, w = s.placeWeights(s.x + Math.sin(a) * far, s.z + Math.cos(a) * far, 'spinner'); assert.ok(w[T] > w[P] * (log.perch ? 3 : 1), `${i}, ${h} h, ${far} m, ${turn}: trout ${w[T].toFixed(2)}, perch ${w[P].toFixed(2)}`);
+  }
+  const all = Object.fromEntries(SPECIES.map((f) => [f.id, { n: 1 }])), w = (log) => { const s = new Sim(1, { log }); s.hour = 10; Bot.stand(s, 'perch'); return s.placeWeights(s.x + 14, s.z, 'spinner')[P]; }; assert.equal(w(all), w({}), 'with a full book nothing keeps back');
+  const s = new Sim(1), B = BRIDGES[1]; s.x = B.a[0] + B.ux * B.len / 2; s.z = B.a[1] + B.uz * B.len / 2; const out = Math.round(Math.atan2(s.x, s.z) * 2048 / Math.PI) & 4095, press = () => { s.mode = 'walk'; s.events.length = 0; s.step(0); s.events.length = 0; s.step(PAD.X); return s.events.find((e) => e.t === 'nowater' || e.t === 'ready'); };
+  s.yaw = out; assert.deepEqual(press(), { t: 'nowater', shallow: true }); s.yaw = (out + 2048) & 4095; assert.equal(press().t, 'ready', 'the other way is the lake'); s.x = -44; s.z = 0; s.yaw = 3072; assert.deepEqual(press(), { t: 'nowater', shallow: false });
+  const [x, z] = at(18, 9), c = new Sim(1); [c.x, c.z] = at(20.5, 4); Object.assign(c, { mode: 'cast', timer: 0, castT: 0.5, castFrom: [c.x, c.z], tx: x, tz: z }); for (let k = 0; k < 40 && c.mode === 'cast'; k++) c.step(0); assert.equal(c.events.find((e) => e.t === 'land').shallow, true, 'a cast into the river');
 });
 await test('a first fight: three lessons, each long enough to read, and nothing on top of "Lower the rod"', () => {
   const G = new Game({ assets: { cabin }, store: memory() }), sim = new Sim(1); while (G.snd.loadNext()); Bot.stand(sim, 'trout'); const play = new Play(G, sim), ui = G.ui, time = {}; G.go(play, true); for (let i = 0; i < 12; i++) G.frame(0);

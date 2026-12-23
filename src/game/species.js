@@ -24,7 +24,7 @@ export const SPECIES = [
   {
     id: 'perch', place: 'By the jetty', when: 'daytime', use: 'spinner', spoke: 32, name: 'Perch', sv: 'Abborre', kg: [0.15, 0.45, 1.9], cm: 38, pull: 0.85, speed: 1.6, runs: 0.8, jump: 0,
     lures: { spinner: 1, jig: 0.9, worm: 0.25, spoon: 0.4, plug: 0.25 }, band: [0.5, 1.15], zone: [0.3, 1], twitch: 1, pause: 0.3,
-    where: (i, d) => Math.max(near(i, 32, 7), near(i, 58, 5) * 0.8, 0.25) * (d < 16 ? 1 : 0.4), hour: (h) => span(h, 7, 18.5),
+    where: (i, d) => Math.max(near(i, 32, 7), near(i, 58, 5) * 0.8, 0.25 - near(i, 17.5, 6) * 0.2) * (d < 16 ? 1 : 0.4), hour: (h) => span(h, 7, 18.5),
     hint: 'Always about the jetty, by daylight. A spinner at a steady pace, and a twitch now and then to annoy it.',
   },
   {
@@ -46,15 +46,15 @@ export const SPECIES = [
     hint: 'By the water lilies, before noon or towards evening. Lay the worm beside the pads and sit still, if you can.',
   },
   {
-    id: 'trout', place: 'By the river', when: 'daytime', use: 'spinner', spoke: 17, name: 'Brown trout', sv: 'Öring', kg: [0.35, 1.1, 4.2], cm: 42, pull: 1.1, speed: 2.4, runs: 1.1, jump: 1,
+    id: 'trout', place: 'River mouth', when: 'daytime', use: 'spinner', spoke: 17, name: 'Brown trout', sv: 'Öring', kg: [0.35, 1.1, 4.2], cm: 42, pull: 1.1, speed: 2.4, runs: 1.1, jump: 1,
     lures: { spinner: 1, spoon: 0.8, worm: 0.15, plug: 0.3 }, band: [1.2, 2.1], zone: [0, 0.6], twitch: 0.2, pause: 0, rain: 1.6,
-    where: (i, d) => Math.max(near(i, 17.5, 5), near(i, 8, 4) * 0.4) * (d < 20 ? 1 : 0.4), hour: (h) => Math.max(span(h, 5.5, 11), span(h, 16.5, 20.5), span(h, 5.5, 20.5) * 0.55, 0.15),
-    hint: 'Where the river comes in. Best early, late, or in rain. Reel fast. When it jumps, lower the rod to it, or say goodbye.',
+    where: (i, d) => Math.max(near(i, 17.5, 5), near(i, 8, 4) * 0.4) * (d < 20 ? 1 : 0.7), hour: (h) => Math.max(span(h, 5.5, 11), span(h, 16.5, 20.5), span(h, 5.5, 20.5) * 0.55, 0.15),
+    hint: 'Where the river runs out into the lake. Best early, late, or in rain. Reel fast. When it jumps, lower the rod to it, or say goodbye.',
   },
   {
     id: 'pike', place: 'In the reeds', when: 'daytime', use: 'plug', spoke: 24, name: 'Pike', sv: 'Gädda', kg: [1, 3.1, 11.5], cm: 50, pull: 0.95, speed: 2, runs: 1, jump: 0.45,
     lures: { plug: 1, spoon: 0.9, spinner: 0.45, jig: 0.2 }, band: [0.5, 1.6], zone: [0.1, 0.9], twitch: 0.7, pause: 1,
-    where: (i, d) => Math.max(near(i, 24.5, 6), near(i, 47, 4) * 0.6, 0.06) * (d < 14 ? 1 : 0.4), hour: (h) => Math.max(span(h, 7.5, 18.7) * 0.8, 0.15),
+    where: (i, d) => Math.max(near(i, 24.5, 6), near(i, 47, 4) * 0.6, 0.06) * (d < 14 ? 1 : 0.6), hour: (h) => Math.max(span(h, 7.5, 18.7) * 0.8, 0.15),
     hint: 'Stands in the reeds, north-west. Plug or spoon. Reel, stop, reel. It takes when you stop.',
   },
   {

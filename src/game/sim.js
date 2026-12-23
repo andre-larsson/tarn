@@ -85,15 +85,17 @@ export class Sim {
   // How likely each species is to be here, now, and to look at this lure.
   placeWeights(x, z, lure) {
     const i = W.wedge(x, z), d = -W.shoreDist(x, z), dep = W.depthAt(x, z), rain = this.weather().rain;
-    // All shores meet in the middle, and a good cast lands just past it. There the shore she stands on counts as well.
-    const mid = lure ? clamp((12 - Math.hypot(x, z)) / 6, 0, 1) : 0, home = mid ? W.wedge(this.x, this.z) : i;
-    return SPECIES.map((s) => {
+    // Out in open water the shore she stands on counts as well, as in the book: a good cast lands past the middle.
+    const mid = lure ? clamp((d - 5) / 7, 0, 1) : 0, home = mid ? W.wedge(this.x, this.z) : i;
+    const all = SPECIES.map((s) => {
       if (s.id === 'berta' && (!this.flags.red || lure !== 'red')) return 0;
       if (lure && !s.lures[lure]) return 0;
       let w = Math.max(s.where(i, d, dep), mid && s.where(home, d, dep) * mid) * s.hour(this.hour) * (lure ? s.lures[lure] : 1);
       if (s.rain) w *= 1 + rain * (s.rain - 1);
       return w;
     });
+    // Where a missing page can be filled, the fish that are in the book already keep back.
+    return lure && SPECIES.some((s, k) => !this.log[s.id] && all[k] > 0.08) ? all.map((w, k) => (this.log[SPECIES[k].id] ? w * 0.2 : w)) : all;
   }
 
   // --- On foot -------------------------------------------------------------------
@@ -131,7 +133,7 @@ export class Sim {
       return;
     }
     if (inp.hit(PAD.X)) {
-      if (!this.waterAhead()) { this.emit('nowater'); return; }
+      if (!this.waterAhead()) { this.emit('nowater', { shallow: this.shallowAhead() }); return; }
       if (this.stock[this.L.id] <= 0) { this.emit('nolure'); return; }
       this.mode = 'ready'; this.held = false; this.aim = 0; this.speed = 0; this.timer = 0; this.emit('ready');
     }
@@ -146,6 +148,9 @@ export class Sim {
     return null;
   }
   bench() { return W.BENCHES.find((b) => dist(this.x, this.z, b.x, b.z) < 1.5); }
+  // The river and the outlet are water too, but far too shallow to fish.
+  shallows(x, z) { return W.shoreDist(x, z) > -0.4 && W.wet(W.wedge(x, z)); }
+  shallowAhead() { return [3, 5, 8, 12].some((r) => this.shallows(this.x + (rsin(this.yaw) * r) / 4096, this.z + (rcos(this.yaw) * r) / 4096)); }
   waterAhead() {                                // open water somewhere in front?
     for (const r of [8, 12, 16]) if (W.shoreDist(this.x + (rsin(this.yaw) * r) / 4096, this.z + (rcos(this.yaw) * r) / 4096) < -0.8) return true;
     return false;
@@ -244,7 +249,7 @@ export class Sim {
     this.lx = this.castFrom[0] + (this.tx - this.castFrom[0]) * t; this.lz = this.castFrom[1] + (this.tz - this.castFrom[1]) * t;
     this.ly = -(W.floorAt(this.x, this.z) + 2 + Math.sin(t * Math.PI) * 4.2) * (1 - t * t);       // up is negative
     if (t >= 1) {
-      if (W.shoreDist(this.lx, this.lz) > -0.4 || W.onJetty(this.lx, this.lz)) { this.mode = 'walk'; this.emit('land', { x: this.lx, z: this.lz }); return; }
+      if (W.shoreDist(this.lx, this.lz) > -0.4 || W.onJetty(this.lx, this.lz)) { this.mode = 'walk'; this.emit('land', { x: this.lx, z: this.lz, shallow: !W.onJetty(this.lx, this.lz) && this.shallows(this.lx, this.lz) }); return; }
       this.mode = 'water'; this.timer = 0; this.ly = 0.05; this.lv = this.pace = 0; this.fish = []; this.spawnIn = this.rng.range(0.4, 1.6); this.twitchT = 9; this.stillT = 0; this.sinceMove = 9;
       this.emit('splash', { x: this.lx, z: this.lz, big: 0.6 });
     }
