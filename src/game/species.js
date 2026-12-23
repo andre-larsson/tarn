@@ -1,7 +1,8 @@
 // The eight entries in grandfather's logbook.
 //
 // where(i, d, z): how much a fish likes a place. i is the spoke of the lake
-// (0..63), d metres from the shore, z depth in metres. hour(h) likewise.
+// (0..63), d metres from the shore, z depth in metres, out metres from the nearest
+// place to cast from on land. hour(h) likewise.
 
 const near = (i, c, w) => { let d = Math.abs(i - c); d = Math.min(d, 64 - d); return Math.max(0, 1 - (d / w) ** 2); };
 const span = (h, a, b, soft = 1.5) => {
@@ -58,10 +59,10 @@ export const SPECIES = [
     hint: 'Stands in the reeds, north-west. Plug or spoon. Reel, stop, reel. It takes when you stop.',
   },
   {
-    id: 'zander', place: 'Deep water', when: 'from 16:00', use: 'jig', spoke: 12, name: 'Zander', sv: 'Gös', kg: [0.8, 2.3, 7.8], cm: 48, pull: 0.9, speed: 1.5, runs: 0.9, jump: 0,
+    id: 'zander', place: 'Middle of the lake', when: 'from 16:00', use: 'jig', spoke: 12, boat: true, name: 'Zander', sv: 'Gös', kg: [0.8, 2.3, 7.8], cm: 48, pull: 0.9, speed: 1.5, runs: 0.9, jump: 0,
     lures: { jig: 1, plug: 0.45, spoon: 0.3 }, band: [0, 0.75], zone: [0.65, 1], twitch: 1, pause: 0.7,
-    where: (i, d, z) => deep(z, 2.6), hour: (h) => Math.max(span(h, 16.8, 5), 0.06),
-    hint: 'Deep water, late afternoon and all night. Jig on the bottom: hop, let it fall, hop. It takes on the fall.',
+    where: (i, d, z, out) => Math.max(0, Math.min(1, (out - 27) / 4)), hour: (h) => Math.max(span(h, 16.8, 5), 0.06),
+    hint: 'Take the boat to the middle, late afternoon or at night. Jig on the bottom: hop, let it fall, hop. It takes on the fall.',
   },
   {
     id: 'berta', place: 'At Gropahålet', when: 'evening', use: 'red spoon', spoke: 7, name: 'Old Berta', sv: 'Gammelgäddan', kg: [19.4, 19.4, 19.4], cm: 47, pull: 0.82, speed: 1.9, runs: 1.25, jump: 0.5,

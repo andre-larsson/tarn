@@ -40,6 +40,8 @@ Those marked **W** have a switch in the Graphics workshop.
 - **Fixed painting order (W).** The ordering table is cut into sections: sky, lake bed, mirror image, water, land, lens effects, gauges. A section is always painted after the one before it, whatever the depths say.
 - **A mirror world (W).** Trees, reeds, the shore and the boat are drawn a second time, upside down. The water goes on top. A tree is only mirrored if the line from the lens to its reflection meets water, not land.
 - **Bed on top of the mirror.** The lake bed is *added* over the reflected sky with a second palette. Its corner colours fade to black with distance, so the water is clear at your feet and a mirror further out, without a seam.
+- **Ripples that follow the lens.** They are a sheet of 2 × 4 m cells round the camera, on a grid that stays where it is. As part of the ground's rings they were stretched in the middle of the lake, where all the wedges meet. The land is painted afterwards and hides what lies outside the shore.
+- **No black on black.** Where the lake bed is too deep to be seen it would add nothing to the picture, but take as long to fill, so those polygons are left out.
 - **Palette cycling (W).** The shimmer on the water is 16 colours taking turns.
 - **A sorting table per figure.** The main table has a slot per 12 cm, too coarse for hair on a head. Linda gets a table of her own with a slot per 8 mm, which is then hung into the main one as a single piece (`gfx.js` `openTable`). What she holds goes into it too.
 - **Walls with real openings.** The walls of the house are cut into a grid, and the door and windows are cells of it. A door painted on top of a wall would be at the same depth, and flicker.

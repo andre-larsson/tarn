@@ -18,7 +18,7 @@ import { Sheet } from './png.mjs';
 const M = 128, WID = 320, HEI = 240;
 const NAMES = new Map(Object.entries(BODY).map(([k, m]) => [m, `Linda's ${k}`]));
 for (const [k, m] of Object.entries(FISH)) NAMES.set(m, `fish (${k})`);
-NAMES.set(W.BOAT, 'boat');
+NAMES.set(W.BOAT, 'boat'); NAMES.set(W.BILGE, 'water in the boat'); W.OAR.forEach((m) => NAMES.set(m, 'oar'));
 W.PROPS.forEach((p) => NAMES.set(p.model, p.name));
 for (const m of W.LANDMESH) NAMES.set(m, 'ground');
 for (const r of W.ROCKS) NAMES.set(r.model, 'rock');
@@ -131,8 +131,15 @@ export const VIEWS = {
       }
     }
   },
+  // In the boat, at every part of a stroke, and standing up to fish towards every side.
+  'in the boat': function* ({ s, p }) {
+    const at = (yaw) => { s.board(); s.events.length = 0; Object.assign(s.boat, { x: 4, z: 3, yaw, l: 1, r: 1 }); s.x = 4; s.z = 3; s.yaw = yaw; };
+    for (let k = 0; k < 10; k++) for (let a = 0; a < 16; a += 2) for (const [back, up, side] of [[5.3, 2.75, 0.5], [-4.6, 2, 0.4]]) yield { name: `rowing, stroke ${k / 10}, facing ${a * 22.5}, lens at ${back}`, paint: (sc) => { at(a * 256); s.boat.ph = k / 10; p.place(); for (let i = 0; i < 8; i++) { p.animate(); p.camera(); } const f = [Math.sin(a * Math.PI / 8), Math.cos(a * Math.PI / 8)]; Object.assign(p.camp, { p: [s.x - f[0] * back + f[1] * side, up, s.z - f[1] * back - f[0] * side], t: [s.x, 0.75, s.z] }); p.camera(); p.draw(sc); } };
+    for (const mode of ['ready', 'fight']) for (let b = 0; b < 16; b += 2) for (let a = 0; a < 16; a += 2) yield { name: `${mode}, boat ${b * 22.5}, facing ${a * 22.5}`, paint: () => { at(b * 256); s.yaw = a * 256; s.mode = mode; s.lx = s.x + Math.sin(a * Math.PI / 8) * 8; s.lz = s.z + Math.cos(a * Math.PI / 8) * 8; s.ly = 0.6; s.fight = mode === 'fight' ? { f: { sp: { id: 'zander' }, kg: 2, x: s.lx, z: s.lz, y: 0.6, yaw: 0, ph: 0 }, a: a * 256, near: 2.9, d: 8, T: 50, S: 0.5, st: 'rest', dir: 1, t: 9, wind: 0, jumpY: 0 } : null; p.place(); p.seat = 0; for (let i = 0; i < 10; i++) { p.animate(); p.camera(); } p.draw(); s.fight = null; s.mode = 'row'; } };
+    s.aboard = false; s.mode = 'walk'; Object.assign(s.boat, W.MOORING);
+  },
   'walking on the jetty and in the yard': function* ({ s, p }) {
-    for (const [x, z] of [[-40.5, 1.6], [-38, 0], [-34, 0], [-30, 0.4], [-28, 1], [-43, 1], [-44, 5], [-46, 3], [-42, -4]]) for (let a = 0; a < 16; a++) {
+    for (const [x, z] of [[-40.5, 1.6], [-38, 0], [-34, 0], [-30, 0.4], [-28, 1], [-43, 1], [-44, 5], [-46, 3], [-42, -4]].map(([q, r]) => [W.HOME + q, r])) for (let a = 0; a < 16; a++) {
       yield { name: `at ${x},${z} facing ${a * 22.5}`, paint: () => { s.x = x; s.z = z; s.yaw = a * 256; s.mode = 'walk'; s.speed = 0; p.place(); p.angler.play('idle'); p.angler.pose = G0.POSES.idle[0].slice(); for (let i = 0; i < 3; i++) p.camera && p.camera(); p.draw(); } };
     }
   },

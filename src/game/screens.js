@@ -4,6 +4,7 @@ import { TEX, INK_CLUT } from '../lib/tex.js';
 import { OT, OT_TOTAL, rgb } from '../lib/gfx.js';
 import { envAt } from './env.js';
 import { Builder } from './world.js';
+import { rsin, rcos } from '../hw/gte.js';
 import * as W from './world.js';
 import { drawFish, drawLure } from './actor.js';
 import { PAD, Sim } from './sim.js';
@@ -71,7 +72,7 @@ export class MovieScreen {
 }
 
 // --- Title --------------------------------------------------------------------------------
-const SHOTS = [[[-44, 2.1, 6], [-36, 2.3, 3], 1100, 1000], [[-6, 1.4, -14], [-1, 1.6, -10], 3300, 3420], [[-20, 0.7, 15], [-15, 0.8, 13], 1500, 1320], [[12, 6, -6], [6, 4.4, -4], 3000, 2900]];
+const SHOTS = [[[W.HOME - 44, 2.1, 6], [W.HOME - 36, 2.3, 3], 1100, 1000], [[-9, 1.4, -21], [-4, 1.6, -17], 3300, 3420], [[-30, 0.7, 22], [-25, 0.8, 20], 1500, 1320], [[18, 6, -9], [12, 4.4, -7], 3000, 2900]];
 export function lakeShot(game, t, hour, cloud = 0) {
   const sc = game.sc, n = 420, s = SHOTS[((t / n) | 0) % SHOTS.length], k = (t % n) / n, mix = (a, b) => a + (b - a) * k;
   sc.setEnv(envAt(hour, cloud), t % n < 2 || game.fresh); game.fresh = false; game.g.gte.H = 280;
@@ -286,7 +287,7 @@ export class Controls {
   constructor(game) { this.game = game; }
   step(inp) { if (inp.any) { this.game.snd.fx('move'); this.game.closeOverlay(); } }
   draw() {
-    const ui = this.game.ui, keys = ui.keys, rows = [[['up', 'down', 'left', 'right'], 'Walk and turn, aim, lean', 'Arrows'], ['x', 'Cast, reel, choose', 'X, Space'], ['o', 'Strike, twitch, net, use, back', 'C'], ['s', 'Run, cancel a cast', 'Z, Shift'], ['t', 'Cycle quests, view of the lure', 'V'], ['L1', 'Last lure', 'Q'], ['R1', 'Next lure', 'E'], ['start', 'Pause', 'Enter']];
+    const ui = this.game.ui, keys = ui.keys, rows = [[['up', 'down', 'left', 'right'], 'Walk, row, aim, lean', 'Arrows'], ['x', 'Cast, reel, choose', 'X, Space'], ['o', 'Strike, twitch, net, use, back', 'C'], ['s', 'Run, row hard, cancel a cast', 'Z, Shift'], ['t', 'Cycle quests, view of the lure', 'V'], ['L1', 'Last lure', 'Q'], ['R1', 'Next lure', 'E'], ['start', 'Pause', 'Enter']];
     ui.window(16, 24, 288, 178, { title: 'Controls' });
     ui.keys = false;
     rows.forEach(([b, what, key], i) => {
@@ -301,27 +302,29 @@ export class MapPage {
   constructor(game, sim, inside) { this.game = game; this.sim = sim; this.inside = inside; this.t = 0; }
   step(inp) { this.t++; if (inp.hit(PAD.TRI)) { this.game.snd.fx(otherFish(this.sim) ? 'move' : 'no'); return; } if (inp.any) { this.game.snd.fx('page', { vol: 0.4 }); this.game.closeOverlay(); } }
   draw() {
-    const { g, ui } = this.game, s = this.sim, cx = 160, cy = 118, k = 2.3, ink = rgb(26, 16, 14), P = (x, z) => [cx + x * k | 0, cy - z * k | 0], n = nextPage(s);
+    const { g, ui } = this.game, s = this.sim, cx = 160, cy = 118, k = 1.533, ink = rgb(26, 16, 14), P = (x, z) => [cx + x * k | 0, cy - z * k | 0], n = nextPage(s);
     g.grad(16, 16, 288, 208, rgb(206, 190, 154), rgb(190, 172, 134), rgb(186, 168, 130), rgb(156, 138, 104), { z: 12 });
     for (let i = 0; i < 64; i++) { const j = (i + 1) & 63, a = i * Math.PI / 32, b = j * Math.PI / 32, p = P(Math.cos(a) * W.RADIUS[i], Math.sin(a) * W.RADIUS[i]), q = P(Math.cos(b) * W.RADIUS[j], Math.sin(b) * W.RADIUS[j]); g.tri(cx, cy, q[0], q[1], p[0], p[1], rgb(126, 146, 142), { z: 10 }); g.line(p[0], p[1], q[0], q[1], rgb(50, 70, 96), { z: 8 }); g.line(p[0], p[1] + 1, q[0], q[1] + 1, rgb(50, 70, 96), { z: 8 }); }
-    const at = (i, d) => { const a = i * Math.PI / 32, r = W.RADIUS[Math.round(i) & 63] + d; return P(Math.cos(a) * r, Math.sin(a) * r); }, T = (t, x, y, o = {}) => ui.text(t, x, y, { color: ink, clut: INK_CLUT, z: 4, ...o }), note = (i, d, t, al = 1) => { const p = at(i, d); T(t, p[0], p[1] - 6, { align: al }); };
+    const at = (i, d) => { const a = i * Math.PI / 32, r = W.RADIUS[Math.round(i) & 63] + d * 1.5; return P(Math.cos(a) * r, Math.sin(a) * r); }, T = (t, x, y, o = {}) => ui.text(t, x, y, { color: ink, clut: INK_CLUT, z: 4, ...o }), note = (i, d, t, al = 1) => { const p = at(i, d); T(t, p[0], p[1] - 6, { align: al }); };
     // The river from the north, the way out to the sea, and the coast. Not to scale: the sea is further off.
     const lake = rgb(126, 146, 142), edge = rgb(50, 70, 96), band = (a, b, w) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = Math.round((b[1] - a[1]) / l * w), ny = Math.round((a[0] - b[0]) / l * w); g.tri(a[0] - nx, a[1] - ny, a[0] + nx, a[1] + ny, b[0] - nx, b[1] - ny, lake, { z: 7 }); g.tri(a[0] + nx, a[1] + ny, b[0] - nx, b[1] - ny, b[0] + nx, b[1] + ny, lake, { z: 7 }); for (const k of [-1, 1]) g.line(a[0] + nx * k, a[1] + ny * k, b[0] + nx * k, b[1] + ny * k, edge, { z: 6 }); };
     const coast = (y) => 289 + Math.round(Math.sin(y * 0.035) * 3), mouth = at(7.5, -1.5), river = at(18, -1.5);
     for (let y = 16; y < 224; y += 8) { const a = coast(y), b = coast(y + 8); g.tri(a, y, 304, y, b, y + 8, lake, { z: 9 }); g.tri(304, y, b, y + 8, 304, y + 8, lake, { z: 9 }); g.line(a, y, b, y + 8, edge, { z: 8 }); }
     band(river, [river[0] + 7, 34], 3); band([river[0] + 7, 34], [river[0] - 2, 16], 3); band(mouth, [coast(56) + 2, 56], 3);
-    note(25, 6, 'Reeds'); note(40, 5, 'Lilies'); T('River', river[0] + 15, 28); T('Gropahålet', mouth[0] + 13, mouth[1] + 1); T('Dunes', 269, 116, { align: 1 }); T('Eel trap', 236, 94); note(49, 5, 'Mud');
+    note(25, 6, 'Reeds'); note(38.6, 5, 'Lilies'); T('River', river[0] + 15, 28); T('Gropahålet', mouth[0] + 13, mouth[1] + 1); T('Dunes', 269, 116, { align: 1 }); T('Eel trap', 236, 94); note(50.6, 6, 'Mud');
     // The forest, a tree here and there, where no name or road is in the way.
     for (let k = 0; k < 280; k++) {
       const i = (k * 0.618 * 64) % 64, d = 9 + (k * 7.31) % 26, [x, y] = at(i, d); if (W.OPEN(i | 0) || (i > 27.5 && i < 37.5) || (i > 15.5 && i < 21) || x < 22 || x > 280 || y < 44 || y > 198 || (x < 84 && y > 96 && y < 140) || (x < 244 && y > 184)) continue;
       g.tri(x - 3, y + 3, x + 3, y + 3, x, y - 5, rgb(84, 100, 74), { z: 9 });
     }
-    const c = P(-55, 8), J = P(W.JETTY.x0, 0), J2 = P(W.JETTY.x1, 0); g.tile(c[0], c[1], 16, 11, rgb(84, 60, 44), { z: 6 }); T('House', c[0], c[1] + 12); T('Jetty', J2[0] - 6, J2[1] + 5); g.tile(J[0], J[1] - 1, J2[0] - J[0], 3, rgb(90, 70, 50), { z: 6 });
+    const c = P(W.CABIN.x - 3.5, W.CABIN.z + 2.5), J = P(W.JETTY.x0, 0), J2 = P(W.JETTY.x1, 0); g.tile(c[0], c[1], 16, 11, rgb(84, 60, 44), { z: 6 }); T('House', c[0] - 9, c[1] + 12); T('Jetty', J2[0] - 6, J2[1] + 5); g.tile(J[0], J[1] - 1, J2[0] - J[0], 3, rgb(90, 70, 50), { z: 6 });
     for (const b of W.BENCHES) { const [x, y] = P(b.x, b.z); g.tile(x - 3, y - 1, 7, 3, rgb(96, 58, 36), { z: 6 }); }
+    // The boat, where she left it: a hull seen from above, with the bow the right way.
+    { const b = s.boat, [x, y] = P(b.x, b.z), q = b.yaw, p = (a, r) => [x + Math.round((rsin(q) * a + rcos(q) * r) / 4096), y - Math.round((rcos(q) * a - rsin(q) * r) / 4096)], bow = p(6, 0), l = p(1, -3), r = p(1, 3), u = p(-5, -2), v = p(-5, 2), c = rgb(74, 44, 28); if (!s.aboard) { g.tri(...bow, ...l, ...r, c, { z: 5 }); g.tri(...l, ...r, ...u, c, { z: 5 }); g.tri(...r, ...u, ...v, c, { z: 5 }); if (Math.hypot(b.x - W.MOORING.x, b.z - W.MOORING.z) > 8) T('Boat', x + 9, y - 6); } }
     // The pages that can be filled now, as pins where grandfather found them. The one to go for first moves.
     // On the north shore they hang below, over the water, so that the benches there can be seen.
-    if (n) for (const q of [n.s, ...n.also]) { const [x, y] = at(q.spoke, q.id === 'zander' ? -16 : -4), w = ui.width(q.name) + 8, l = Math.max(20, Math.min(300 - w, x - (w >> 1))), hop = q === n.s ? (this.t >> 4) & 1 : 0, low = q.spoke > 5 && q.spoke < 28, top = low ? y + 8 + hop : y - 22 - hop; g.tile(l, top, w, 14, rgb(28, 40, 58), { z: 3 }); if (low) g.tri(x - 4, top, x + 4, top, x, top - 7, rgb(28, 40, 58), { z: 3 }); else g.tri(x - 4, top + 14, x + 4, top + 14, x, top + 21, rgb(28, 40, 58), { z: 3 }); ui.text(q.name, l + 4, top + 1, { color: q === n.s ? COL.gold : COL.text, z: 2 }); }
-    const m = this.inside ? P(-51, 4) : P(s.x, s.z), b = 2 + ((this.t >> 3) & 1); g.tile(m[0] - b - 1, m[1] - b - 1, b * 2 + 2, b * 2 + 2, rgb(250, 240, 220), { z: 2 }); g.tile(m[0] - b, m[1] - b, b * 2, b * 2, rgb(220, 40, 24), { z: 1 });
+    if (n) for (const q of [n.s, ...n.also]) { const [x, y] = q.boat ? P(W.HEART.x, W.HEART.z) : at(q.spoke, -4), w = ui.width(q.name) + 8, l = Math.max(20, Math.min(300 - w, x - (w >> 1))), hop = q === n.s ? (this.t >> 4) & 1 : 0, low = !q.boat && q.spoke > 5 && q.spoke < 28, top = low ? y + 8 + hop : y - 22 - hop; g.tile(l, top, w, 14, rgb(28, 40, 58), { z: 3 }); if (low) g.tri(x - 4, top, x + 4, top, x, top - 7, rgb(28, 40, 58), { z: 3 }); else g.tri(x - 4, top + 14, x + 4, top + 14, x, top + 21, rgb(28, 40, 58), { z: 3 }); ui.text(q.name, l + 4, top + 1, { color: q === n.s ? COL.gold : COL.text, z: 2 }); }
+    const m = this.inside ? P(W.CABIN.x + 0.5, W.CABIN.z - 1.5) : P(s.x, s.z), b = 2 + ((this.t >> 3) & 1); g.tile(m[0] - b - 1, m[1] - b - 1, b * 2 + 2, b * 2 + 2, rgb(250, 240, 220), { z: 2 }); g.tile(m[0] - b, m[1] - b, b * 2, b * 2, rgb(220, 40, 24), { z: 1 });
     T('Yngsjö', 28, 24, { big: true }); T('N', 264, 24, { align: 1 }); g.tile(263, 38, 2, 12, rgb(60, 40, 34), { z: 4 });
     g.tile(29, 209, 5, 5, rgb(220, 40, 24), { z: 4 }); T('You', 39, 205); if (n) { g.tile(72, 208, 7, 7, rgb(28, 40, 58), { z: 4 }); T(`${n.s.name}: ${hours(n)}, ${n.s.use}`, 84, 205); const o = others(s); if (o) ui.rich(o, 84, 191, { color: ink, clut: INK_CLUT, z: 4 }); }
     g.tile(28, 196, 7, 3, rgb(96, 58, 36), { z: 4 }); T('Bench', 39, 191);

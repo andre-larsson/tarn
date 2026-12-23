@@ -7,6 +7,7 @@ import { Rng } from './rng.js';
 import { SPECIES, LURES, byId, lengthOf, bodyOf, biting } from './species.js';
 import { weatherAt, nightOf, catchOf } from './night.js';
 import * as W from './world.js';
+import { moored, row, rest, ashore, hullDist, REACH, LEAKS } from './boat.js';
 
 export const DT = 1 / 30;
 export const PAD = { SELECT: 1, START: 8, UP: 16, RIGHT: 32, DOWN: 64, LEFT: 128, L2: 256, R2: 512, L1: 1024, R1: 2048, TRI: 4096, CIR: 8192, X: 16384, SQ: 32768 };
@@ -28,7 +29,7 @@ export class Sim {
     this.seed = seed;
     this.ticks = 0;
     this.day = 1; this.hour = 7.2;
-    this.x = -40.5; this.z = 1.6; this.yaw = 1024; this.speed = 0;
+    this.x = W.HOME - 40.5; this.z = 1.6; this.yaw = 1024; this.speed = 0;
     this.mode = 'walk';
     this.lure = 0;
     this.stock = { spinner: 3, spoon: 3, plug: 3, jig: 3, worm: 9, red: 0 };
@@ -39,6 +40,7 @@ export class Sim {
     this.catches = 0; this.casts = 0;
     if (save) Object.assign(this, JSON.parse(JSON.stringify(save)));
     if (this.eel && this.eel.box === undefined) Object.assign(this.eel, { box: this.eel.n, free: 0 });      // saved before she could let it go
+    this.boat = moored(); this.aboard = false; this.land = null;       // not in the save: in the morning it lies by the jetty again
     this.prev = 0; this.events = [];
     this.power = 0; this.aim = 0;
     this.lx = 0; this.lz = 0; this.ly = 0; this.lv = 0; this.pace = 0;
@@ -71,6 +73,7 @@ export class Sim {
     this.hour += (DT / HOUR) * (this.mode === 'fight' || this.mode === 'bite' ? 0.4 : this.mode === 'sit' ? BENCH : 1);
     if (this.hour >= 24) { this.hour -= 24; this.day++; this.emit('midnight'); }
     this.ambient();
+    if (this.aboard) this.afloat();
     this['_' + this.mode](inp);
   }
 
@@ -89,11 +92,13 @@ export class Sim {
   placeWeights(x, z, lure) {
     const i = W.wedge(x, z), d = -W.shoreDist(x, z), dep = W.depthAt(x, z), rain = this.weather().rain;
     // Out in open water the shore she stands on counts as well, as in the book: a good cast lands past the middle.
-    const mid = lure ? clamp((d - 5) / 7, 0, 1) : 0, home = mid ? W.wedge(this.x, this.z) : i;
+    // From the boat there is no such shore, but then the water round the boat counts.
+    const mid = lure && !this.aboard ? clamp((d - 5) / 7, 0, 1) : 0, home = mid ? W.wedge(this.x, this.z) : i;
+    const off = W.offshore(x, z), out = lure && this.aboard ? Math.max(off, Math.min(W.offshore(this.x, this.z), off + 14)) : off;
     const all = SPECIES.map((s) => {
       if (s.id === 'berta' && (!this.flags.red || lure !== 'red')) return 0;
       if (lure && !s.lures[lure]) return 0;
-      let w = Math.max(s.where(i, d, dep), mid && s.where(home, d, dep) * mid) * s.hour(this.hour) * (lure ? s.lures[lure] : 1);
+      let w = Math.max(s.where(i, d, dep, out), mid && s.where(home, d, dep, out) * mid) * s.hour(this.hour) * (lure ? s.lures[lure] : 1);
       if (s.rain) w *= 1 + rain * (s.rain - 1);
       return w;
     });
@@ -130,6 +135,7 @@ export class Sim {
     if (inp.hit(PAD.L1)) this.nextLure(-1);
     if (inp.hit(PAD.CIR) && this.near) {
       if (this.near === 'cabin') this.emit('enter');
+      else if (this.near === 'boat') this.board();
       else if (this.near === 'trap') this.atTrap();
       else if (this.near === 'keep') { this.speed = 0; this.yaw = angTo(W.KEEP.x - this.x, W.KEEP.z - this.z); this.emit('keep'); }
       else this.sit();
@@ -146,9 +152,11 @@ export class Sim {
     const D = W.CABIN.door;
     if (dist(this.x, this.z, D[0] + 0.9, D[1]) < 1.7) return 'cabin';
     if (this.bench()) return 'bench';
-    if (dist(this.x, this.z, W.TRAP.x, W.TRAP.z) < 2) return 'trap';
-    if (this.eel && this.eel.box > 0 && dist(this.x, this.z, W.KEEP.x, W.KEEP.z) < 1.9) return 'keep';
-    return null;
+    // At the water's edge two of these can be within reach: the nearest it is.
+    const near = [['trap', dist(this.x, this.z, W.TRAP.x, W.TRAP.z), 2], ['boat', hullDist(this.boat, this.x, this.z) - 0.7, REACH - 0.7]];      // from its side
+    if (this.eel && this.eel.box > 0) near.push(['keep', dist(this.x, this.z, W.KEEP.x, W.KEEP.z), 1.9]);
+    const [first] = near.filter((q) => q[1] < q[2]).sort((a, b) => a[1] - b[1]);
+    return first ? first[0] : null;
   }
   bench() { return W.BENCHES.find((b) => dist(this.x, this.z, b.x, b.z) < 1.5); }
   // The river and the outlet are water too, but far too shallow to fish.
@@ -164,6 +172,41 @@ export class Sim {
     for (let k = 1; k <= n; k++) {
       const i = (this.lure + d * k + n * k) % n;
       if (this.stock[LURES[i].id] > 0) { if (i !== this.lure) { this.lure = i; this.emit('lure'); } return; }
+    }
+  }
+
+  // --- The boat ----------------------------------------------------------------------
+  // In the boat she casts, strikes and reels as on land. Only between casts does she row.
+  get floor() { return this.aboard ? 0.02 : W.floorAt(this.x, this.z); }
+  idle() { this.mode = this.aboard ? 'row' : 'walk'; if (this.aboard) this.yaw = this.boat.yaw; }
+  board() {
+    this.aboard = true; this.land = null; this.known = null; this.mode = 'row'; this.timer = 0; this.speed = 0; this.near = null;
+    Object.assign(this.boat, { v: 0, w: 0, ph: 0 }); this.x = this.boat.x; this.z = this.boat.z; this.yaw = this.boat.yaw; this.emit('board');
+  }
+  afloat() {
+    const b = this.boat; b.leak = Math.min(1, b.leak + DT / LEAKS);
+    if (this.mode !== 'row' && this.mode !== 'fight') rest(b);
+    this.x = b.x; this.z = b.z;
+  }
+  // She does not step out where the button would then mean something else than the boat.
+  clearOf(x, z) { return dist(x, z, W.TRAP.x, W.TRAP.z) > 2 && !(this.eel && this.eel.box > 0 && dist(x, z, W.KEEP.x, W.KEEP.z) < 1.9) && !W.BENCHES.some((b) => dist(x, z, b.x, b.z) < 1.5); }
+  _row(inp) {
+    const b = this.boat; this.timer += DT;
+    for (const t of row(b, clamp(inp.x, -1, 1), clamp(inp.y, -1, 1), inp.has(PAD.SQ))) this.emit(t, { hard: inp.has(PAD.SQ) });
+    this.x = b.x; this.z = b.z; this.yaw = b.yaw;
+    if (this.ticks % 5 === 0) this.land = ashore(b, (x, z) => this.canStand(x, z) && this.clearOf(x, z));
+    this.near = this.land ? 'shore' : null;
+    // Said once every time she comes out there.
+    const mid = W.offshore(b.x, b.z); if (mid > 30 && !this.out) { this.out = true; this.emit('middle'); } else if (mid < 24) this.out = false;
+    if (inp.hit(PAD.R1)) this.nextLure(1);
+    if (inp.hit(PAD.L1)) this.nextLure(-1);
+    if (inp.hit(PAD.CIR) && this.land) {
+      const [x, z] = this.land; this.yaw = angTo(x - b.x, z - b.z); this.x = x; this.z = z;
+      this.aboard = false; this.near = null; this.mode = 'walk'; this.speed = 0; Object.assign(b, { v: 0, w: 0, ph: 0, l: 0, r: 0 }); this.emit('ashore'); return;
+    }
+    if (inp.hit(PAD.X)) {
+      if (this.stock[this.L.id] <= 0) { this.emit('nolure'); return; }
+      this.mode = 'ready'; this.held = false; this.aim = 0; this.timer = 0; this.emit('ready');
     }
   }
 
@@ -214,7 +257,7 @@ export class Sim {
   _ready(inp) {
     this.timer += DT;
     this.yaw = (this.yaw + Math.round(inp.x * 22)) & 4095;
-    if (inp.hit(PAD.CIR) || inp.y < -0.5) { this.mode = 'walk'; this.emit('cancel'); return; }
+    if (inp.hit(PAD.CIR) || inp.y < -0.5) { this.idle(); this.emit('cancel'); return; }
     if (inp.hit(PAD.R1)) this.nextLure(1);
     if (inp.hit(PAD.L1)) this.nextLure(-1);
     if (!inp.has(PAD.X)) this.held = false;                       // still reeling in is not a new cast
@@ -235,7 +278,7 @@ export class Sim {
     const p = (this.timer / 1.05) % 2;          // up, then back down: let go near the top
     this.power = p < 1 ? p : 2 - p;
     this.yaw = (this.yaw + Math.round(inp.x * 12)) & 4095;
-    if (inp.hit(PAD.CIR)) { this.mode = 'walk'; this.emit('cancel'); return; }
+    if (inp.hit(PAD.CIR)) { this.idle(); this.emit('cancel'); return; }
     if (!inp.has(PAD.X)) {
       const perfect = this.power > 0.93;
       const r = (7 + 25 * this.power) * this.L.cast * (perfect ? 1.08 : 1);
@@ -251,9 +294,9 @@ export class Sim {
     this.timer += DT;
     const t = clamp((this.timer - 0.2) / this.castT, 0, 1);
     this.lx = this.castFrom[0] + (this.tx - this.castFrom[0]) * t; this.lz = this.castFrom[1] + (this.tz - this.castFrom[1]) * t;
-    this.ly = -(W.floorAt(this.x, this.z) + 2 + Math.sin(t * Math.PI) * 4.2) * (1 - t * t);       // up is negative
+    this.ly = -(this.floor + 2 + Math.sin(t * Math.PI) * 4.2) * (1 - t * t);       // up is negative
     if (t >= 1) {
-      if (W.shoreDist(this.lx, this.lz) > -0.4 || W.onJetty(this.lx, this.lz)) { this.mode = 'walk'; this.emit('land', { x: this.lx, z: this.lz, shallow: !W.onJetty(this.lx, this.lz) && this.shallows(this.lx, this.lz) }); return; }
+      if (W.shoreDist(this.lx, this.lz) > -0.4 || W.onJetty(this.lx, this.lz)) { this.idle(); this.emit('land', { x: this.lx, z: this.lz, shallow: !W.onJetty(this.lx, this.lz) && this.shallows(this.lx, this.lz) }); return; }
       this.mode = 'water'; this.timer = 0; this.ly = 0.05; this.lv = this.pace = 0; this.fish = []; this.spawnIn = this.rng.range(0.4, 1.6); this.twitchT = 9; this.stillT = 0; this.sinceMove = 9;
       this.emit('splash', { x: this.lx, z: this.lz, big: 0.6 });
     }
@@ -436,7 +479,7 @@ export class Sim {
     if (this.L.id === 'worm') this.stock.worm--;
     f.st = 'leave'; f.t = 0; f.v = 3;
     this.bite = null; this.mode = 'water'; this.spawnIn = this.rng.range(2, 4);
-    if (this.L.id === 'worm' && this.stock.worm <= 0) { this.mode = 'walk'; this.fish = []; this.nextLure(1); this.emit('nolure'); }
+    if (this.L.id === 'worm' && this.stock.worm <= 0) { this.idle(); this.fish = []; this.nextLure(1); this.emit('nolure'); }
   }
 
   // --- The fight -------------------------------------------------------------------------
@@ -544,7 +587,7 @@ export class Sim {
       if (this.stock.red < 0) this.stock.red = 0;
       if (this.flags.red && this.stock.red === 0) { this.stock.red = 1; this.emit('redback'); }   // it always drifts ashore
       if (this.stock[this.L.id] <= 0) { this.nextLure(1); }
-      this.mode = 'walk';
+      this.idle();
     }
   }
 
@@ -561,10 +604,10 @@ export class Sim {
     this.emit('caught', this.caught);
   }
   _caught() { this.timer += DT; }               // the game shows the trophy, then calls done()
-  done() { this.caught = null; this.mode = 'walk'; if (this.stock[this.L.id] <= 0) this.nextLure(1); }
+  done() { this.caught = null; this.idle(); if (this.stock[this.L.id] <= 0) this.nextLure(1); }
 
   refill() { for (const l of LURES) if (l.id !== 'red') this.stock[l.id] = l.id === 'worm' ? 9 : 3; }
-  sleepUntil(h) { if (h <= this.hour) this.day++; this.hour = h; this.refill(); }
+  sleepUntil(h) { if (h <= this.hour) this.day++; this.hour = h; this.refill(); this.boat = moored(); }
   get entries() { return SPECIES.filter((s) => s.id !== 'berta' && this.log[s.id]).length; }
 }
 export { byId };

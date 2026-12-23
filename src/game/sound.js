@@ -73,6 +73,8 @@ const DEFS = {
   snap: [22050, 0, E.hit, false, (r) => mixIn(env(noise(1960), 0.0002, 0.008, r), make(1960, (i) => Math.sin(TAU * (1900 * i / r - 12000 * (i / r) ** 2)) * Math.exp(-i / 260)), 0.8), 0.95],
   thud: [11025, 0, E.hit, false, (r) => mixIn(make(1680, (i) => Math.sin(TAU * (88 * i / r)) * Math.exp(-i / 380)), env(lp(noise(900), 0.3), 0.001, 0.02, r), 0.7), 0.9],
   shutter: [16000, 0, E.hit, false, (r) => { const a = new Float64Array(3080); for (const [at, g] of [[0, 1], [420, 0.5], [1900, 0.8]]) mixIn(a, env(hp(noise(520), 0.4), 0.0003, 0.006, r), g, at); return a; }, 0.8],
+  // The water in the bottom of the boat, from one side to the other.
+  slosh: [11025, 0, E.hit, false, (r) => { const a = bp(noise(7000), (t) => 380 + 260 * Math.sin(t * 9) + 300 * t, 1.6, r); return a.map((v, i) => { const t = i / a.length; return v * (Math.sin(Math.PI * Math.min(1, t * 2.2)) ** 2 + 0.7 * Math.sin(Math.PI * Math.max(0, t * 1.8 - 0.8)) ** 2) * 2.4; }); }, 0.6],
   // Feet, door, fire
   grass: [11025, 0, E.hit, false, (r) => env(bp(noise(1540), 2300, 0.8, r), 0.012, 0.03, r), 0.4],
   wood: [11025, 0, E.hit, false, (r) => mixIn(env(bp(noise(1540), 240, 3, r), 0.001, 0.035, r), make(900, (i) => Math.sin((TAU * 128 * i) / r) * Math.exp(-i / 170)), 0.5), 0.7],

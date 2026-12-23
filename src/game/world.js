@@ -19,9 +19,9 @@ export const M = 128;
 export const SPOKES = 64;
 const LAND = [0, 1.5, 4, 7.5, 12, 19, 29, 42, 90];            // metres outwards from the shore
 export const SEA_RING = LAND.length - 2;                   // from here outwards it is the sea
-const BED = [0, 0.045, 0.1, 0.17, 0.26, 0.38, 0.52, 0.7]; // fraction of the way to the middle
-export const JETTY = { x0: -39, x1: -26, z0: -1.1, z1: 1.1, tx0: -27.2, tz: 2.6, h: 0.75 };
-export const CABIN = { x: -51.5, z: 5.5, w: 7, d: 5, h: 2.4, rise: 2.5, door: [-47.4, 5.5] };
+export const BED = [0, 0.03, 0.067, 0.113, 0.175, 0.26, 0.37, 0.52, 0.72]; // fraction of the way to the middle: close together near the shore
+export const WIDE = 7;
+const SIZE = 1.5;                                        // times as wide as it was before there was a boat to cross it
 export const YARD = (i) => i >= 28 && i <= 36;
 
 const wrapI = (i) => (i + SPOKES * 4) % SPOKES;
@@ -32,9 +32,13 @@ const seeded = new Rng(1997);
 export const RADIUS = [];
 for (let i = 0; i < SPOKES; i++) {
   const a = (i / SPOKES) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-  RADIUS.push((36 * 27) / Math.sqrt((27 * c) ** 2 + (36 * s) ** 2) + 2.4 * Math.sin(2 * a + 0.7) * (1 - bump(i, 32, 6))
-    + 2 * Math.sin(3 * a + 2.1) * (1 - bump(i, 32, 6)) + 1.1 * Math.sin(5 * a + 0.4));
+  RADIUS.push(SIZE * ((36 * 27) / Math.sqrt((27 * c) ** 2 + (36 * s) ** 2) + 2.4 * Math.sin(2 * a + 0.7) * (1 - bump(i, 32, 6))
+    + 2 * Math.sin(3 * a + 2.1) * (1 - bump(i, 32, 6)) + 1.1 * Math.sin(5 * a + 0.4)));
 }
+// The house, the jetty and everything by it are placed from a point 35.57 m east of the western shore.
+export const HOME = Math.round((35.57 - RADIUS[32]) * 100) / 100;
+export const JETTY = { x0: HOME - 39, x1: HOME - 26, z0: -1.1, z1: 1.1, tx0: HOME - 27.2, tz: 2.6, h: 0.75 };
+export const CABIN = { x: HOME - 51.5, z: 5.5, w: 7, d: 5, h: 2.4, rise: 2.5, door: [HOME - 47.4, 5.5] };
 export const hole = (i) => Math.min(1, bump(i, 7.5, 5.5) * 1.6);      // the deep water at Gropahålet
 export const gap = (i) => Math.min(1, bump(i, 7.5, 2.6) * 1.5);       // where the dunes are cut through
 export const OPEN = (i) => { const q = (wrapI(i) + 3) % SPOKES; return q <= 14; };      // spokes 61 to 11: no forest, only dunes and beach
@@ -54,11 +58,11 @@ function landHeight(i, j) {
 }
 function bedDepth(i, j) {
   if (j === 0) return 0;
-  const shallow = [0, 0.55, 1.15, 1.75, 2.5, 3.2, 3.8, 4.3][j], deep = [0, 3.6, 6, 7.8, 8.6, 8.2, 6.8, 5.4][j];
+  const shallow = [0, 0.55, 1.15, 1.75, 2.5, 3.2, 3.8, 4.4, 5.4][j], deep = [0, 3.6, 6, 7.8, 8.6, 8.2, 6.8, 5.6, 5.6][j];
   const c = hole(i);
   return shallow + (deep - shallow) * c + HN[i][j] * 0.12 * j;
 }
-const MIDDLE = 4.6;                                     // depth where all spokes meet
+const MIDDLE = 6.2;                                     // depth where all spokes meet
 export const LH = [], BD = [];
 for (let i = 0; i < SPOKES; i++) {
   LH.push(LAND.map((_, j) => landHeight(i, j)));
@@ -168,7 +172,7 @@ export const REEDS = [], WEEDS = [], LILIES = [], ROCKS = [];
     [28, 37, 19, 24, 15, 2.8, MIX], [19.6, 28, 8, 12, 7, 2.6, [[YOUNG, 1]]], [36.8, 61, 8, 12, 17, 2.6, [[YOUNG, 1]]], [28, 37, 18.5, 23, 7, 3, [[YOUNG, 1]]], [11.6, 16.5, 8, 12, 4, 2.6, [[YOUNG, 1]]],
     [61.5, 66, 8, 17, 4, 4, [[OLD, 0.8], [YOUNG, 1]]], [59, 67, 6, 16, 6, 3.4, [[ROSE, 1]]], [10, 12.4, 5, 15, 3, 3, [[ROSE, 1]]],
   ];
-  for (const [i0, i1, d0, d1, n, apart, kinds] of WOODS) for (let k = 0, made = 0; k < n * 30 && made < n; k++) {
+  for (const [i0, i1, d0, d1, few, apart, kinds] of WOODS) for (let k = 0, made = 0, n = Math.round(few * SIZE); k < n * 30 && made < n; k++) {
     const fi = rng.range(i0, i1), a = (fi / SPOKES) * TWO_PI, i = wrapI(Math.floor(fi)), d = rng.range(d0, d1);
     if (stream(i) > 0.2 || stream(i + 1) > 0.2 || gap(i) > 0.05 || gap(i + 1) > 0.05) continue;
     const r = RADIUS[i] + (RADIUS[wrapI(i + 1)] - RADIUS[i]) * (fi - Math.floor(fi)) + d, x = Math.cos(a) * r, z = Math.sin(a) * r, C = CABIN;
@@ -177,8 +181,8 @@ export const REEDS = [], WEEDS = [], LILIES = [], ROCKS = [];
     stand(t, x, z, w * s, h * s, h > 3 ? 0.45 : 0.8, 0.1); made++;
   }
   // A few on their own in the glade, and the first ones the path from the jetty passes.
-  stand('birch', -53.5, -9.5, 4.4, 8.8, 0.4); stand('pinetall', -46.4, 12.6, 5.2, 11.4, 0.45); stand('pine', -45, -8.2, 4.6, 9.6, 0.4); stand('rose', -46.9, 9.4, 1.9, 1.2, 0.4);
-  for (let k = 0; k < 260; k++) {                                 // marram on the dunes, bracken at the edge of the forest
+  stand('birch', HOME - 53.5, -9.5, 4.4, 8.8, 0.4); stand('pinetall', HOME - 46.4, 12.6, 5.2, 11.4, 0.45); stand('pine', HOME - 45, -8.2, 4.6, 9.6, 0.4); stand('rose', HOME - 46.9, 9.4, 1.9, 1.2, 0.4);
+  for (let k = 0; k < 340; k++) {                                 // marram on the dunes, bracken at the edge of the forest
     const fi = k < 60 ? rng.f() * SPOKES : rng.range(-9, 13) + SPOKES, a = (fi / SPOKES) * TWO_PI, i = wrapI(Math.floor(fi)), d = dune(i) > 0.5;
     if (YARD(i) || stream(i) > 0.1 || gap(i) > 0.3 || (!d && (i > 27 || k & 1))) continue;
     if (d && !OPEN(i) && k & 3) continue;
@@ -186,19 +190,19 @@ export const REEDS = [], WEEDS = [], LILIES = [], ROCKS = [];
     const r = RADIUS[i] + (d ? (k % 5 ? rng.range(11.5, 18.5) : rng.range(4.6, 11)) : rng.range(6.4, 8.5)), x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (d) stand('marram', x, z, rng.range(1.2, 2.2), rng.range(0.75, 1.2), 0); else stand('fern', x, z, rng.range(1.2, 1.9), rng.range(0.8, 1.3), 0);
   }
-  const water = (list, t, i0, i1, d0, d1, n, w, h) => {
-    for (let k = 0; k < n; k++) {
+  const water = (list, t, i0, i1, d0, d1, few, w, h) => {
+    for (let k = 0; k < few * SIZE; k++) {
       const fi = rng.range(i0, i1), a = (fi / SPOKES) * TWO_PI, i = wrapI(Math.floor(fi));
       const r = RADIUS[i] - rng.range(d0, d1), x = Math.cos(a) * r, z = Math.sin(a) * r;
       const s = rng.range(0.8, 1.25);
       list.push({ t: TEX[t], x: (x * M) | 0, z: (z * M) | 0, y: Math.round(depthAt(x, z) * M), w: (w * s * M) | 0, h: (h * s * M) | 0, mir: rng.f() < 0.5, ph: rng.int(4096) });
     }
   };
-  water(REEDS, 'reeds', 19.8, 27.6, 0.4, 3.4, 42, 1.9, 1.8);
+  water(REEDS, 'reeds', 19.8, 27.6, 0.4, 3.4, 36, 1.9, 1.8);
   water(REEDS, 'reeds', 43.6, 50.5, 0.3, 2.6, 24, 1.8, 1.7);
   water(REEDS, 'reeds', 10.6, 12.6, 0.3, 1.6, 7, 1.6, 1.5);
   water(LILIES, 'lily', 36.5, 43.5, 1.8, 7.5, 22, 1.7, 1.7);
-  water(WEEDS, 'weed', 19, 28, 2.5, 8, 34, 1.3, 2.2);
+  water(WEEDS, 'weed', 19, 28, 2.5, 8, 21, 1.3, 2.2);
   water(WEEDS, 'weed', 36, 46, 2.5, 9, 34, 1.3, 2.4);
   water(WEEDS, 'weed', 12, 18, 3, 9, 14, 1.2, 2);
   water(WEEDS, 'weed', 30, 34, 5, 12, 14, 1.2, 2.2);
@@ -270,10 +274,13 @@ export const LANDMESH = [], SEAMESH = [], BEDMESH = [], BEDMESH_U = [], SHOREREF
       idx.push(LAND.map((d, j) => { const [x, z] = pt(i, RADIUS[i] + d); return land.vert(x, -LH[i][j] * M, z); }));
       bi.push(BED.map((q, j) => { const [x, z] = pt(i, RADIUS[i] * (1 - q)); return bed.vert(x, BD[i][j] * M, z); }));
       bu.push(BED.map((q, j) => { const [x, z] = pt(i, RADIUS[i] * (1 - q)); return bedU.vert(x, BD[i][j] * M, z); }));
-      wi.push(BED.map((q) => { const [x, z] = pt(i, RADIUS[i] * (1 - q)); return wat.vert(x, 0, z); }));
+      // From the ring WIDE inwards the surface is made of wedges twice as wide. The points left over lie
+      // on the straight line between their neighbours, so that there is no gap.
+      const [xa, za] = pt(i, RADIUS[i]), [xb, zb] = pt(i - 1, RADIUS[wrapI(i - 1)]), [xc, zc] = pt(i + 1, RADIUS[wrapI(i + 1)]);
+      wi.push(BED.map((q, j) => (k & 1 && j >= WIDE ? wat.vert((xb + xc) / 2 * (1 - q), 0, (zb + zc) / 2 * (1 - q)) : wat.vert(xa * (1 - q), 0, za * (1 - q)))));
       ri.push([0, 2, 4].map((j) => { const [x, z] = pt(i, RADIUS[i] + LAND[j]); return refl.vert(x, LH[i][j] * M, z); }));
     }
-    const mid = [bed.vert(0, MIDDLE * M, 0), bedU.vert(0, MIDDLE * M, 0), wat.vert(0, 0, 0)];
+    const mid = [0, bedU.vert(0, MIDDLE * M, 0), wat.vert(0, 0, 0)];
     for (let k = 0; k < per; k++) {
       const i = wrapI(s * per + k), n = wrapI(i + 1), dn = Math.min(dune(i), dune(n));
       const wood = i >= 19 && i < 28, reedy = wood || (i >= 43 && i < 51), glade = YARD(i) && YARD(n);
@@ -299,19 +306,20 @@ export const LANDMESH = [], SEAMESH = [], BEDMESH = [], BEDMESH_U = [], SHOREREF
       }
       // The wedges narrow towards the middle. Cut 8 x 8 there, they would fill the packet buffer.
       const cuts = (j) => (RADIUS[i] * (1 - BED[j]) * TWO_PI / SPOKES < 1.6 ? 2 : 3);
-      const above = (q, j) => { const d = BD[q][j]; return rgb(clamp8(112 - d * 26 + jit[q][j]), clamp8(116 - d * 21 + jit[q][j]), clamp8(108 - d * 17)); };
+      const above = (q, j) => { const d = BD[q][j]; return rgb(clamp8(112 - d * 27 + jit[q][j]), clamp8(116 - d * 25 + jit[q][j]), clamp8(108 - d * 22.5)); };       // nothing left to see of it at 4.8 m
       const below = (q, j) => { const d = BD[q][j], v = (172 - d * 9 + jit[q][j] * 1.2) * (1 - 0.34 * dune(q)); return rgb(clamp8(v), clamp8(v), clamp8(v)); };
       for (let j = 0; j < BED.length - 1; j++) {
         const tex = dn > 0.5 && j < 3 ? TEX.sand : TEX.bed, uv = flipUV(uvRect(TEX.bedadd), rng.int(8)), uvU = tex === TEX.bed ? uv : uvRect(tex);
         const q = [[i, j], [n, j], [i, j + 1], [n, j + 1]];
-        bed.face([bi[k][j], bi[k + 1][j], bi[k][j + 1], bi[k + 1][j + 1]].map((v, z, a) => a[[1, 0, 3, 2][z]]), { tex: TEX.bedadd, semi: 2, uv, c: [q[1], q[0], q[3], q[2]].map((p) => above(...p)) });
+        // Black added to the picture changes nothing but takes as long to fill, so the deep parts are left out.
+        const lit = [q[1], q[0], q[3], q[2]].map((p) => above(...p));
+        if (lit.some((v) => v)) bed.face([bi[k][j], bi[k + 1][j], bi[k][j + 1], bi[k + 1][j + 1]].map((v, z, a) => a[[1, 0, 3, 2][z]]), { tex: TEX.bedadd, semi: 2, uv, c: lit });
         bedU.face([bu[k + 1][j], bu[k][j], bu[k + 1][j + 1], bu[k][j + 1]], { tex, uv: uvU, lod: true, cuts: cuts(j), c: [q[1], q[0], q[3], q[2]].map((p) => below(...p)) });
-        wat.face([wi[k + 1][j], wi[k][j], wi[k + 1][j + 1], wi[k][j + 1]], { tex: TEX.water, cuts: cuts(j) });
+        if (j < WIDE) wat.face([wi[k + 1][j], wi[k][j], wi[k + 1][j + 1], wi[k][j + 1]], { tex: TEX.water, cuts: cuts(j) }); else if (!(k & 1)) wat.face([wi[k + 2][j], wi[k][j], wi[k + 2][j + 1], wi[k][j + 1]], { tex: TEX.water, cuts: 2 });
       }
-      const e = BED.length - 1, uv = uvRect(TEX.bed), ea = rgb(20, 28, 36), eb = grey(130);
-      bed.face([bi[k + 1][e], bi[k][e], mid[0]], { tex: TEX.bedadd, semi: 2, uv, c: [above(n, e), above(i, e), ea] });
+      const e = BED.length - 1, uv = uvRect(TEX.bed), eb = grey(130);
       bedU.face([bu[k + 1][e], bu[k][e], mid[1]], { tex: TEX.bed, uv, lod: true, cuts: cuts(e), c: [below(n, e), below(i, e), eb] });
-      wat.face([wi[k + 1][e], wi[k][e], mid[2]], { tex: TEX.water, cuts: cuts(e) });
+      if (!(k & 1)) wat.face([wi[k + 2][e], wi[k][e], mid[2]], { tex: TEX.water, cuts: 2 });
       // The far bank upside down, untextured: all a reflection needs.
       const dark = reedy ? rgb(54, 52, 36) : rgb(94, 86, 68), mossy = OPEN(i) ? rgb(82, 76, 58) : rgb(56, 54, 38);
       refl.face([ri[k][0], ri[k + 1][0], ri[k][1], ri[k + 1][1]], { c: [dark, dark, dark, dark], both: true });
@@ -337,11 +345,12 @@ export const BEACH = Array.from({ length: SPOKES }, (_, i) => i).filter((i) => M
 export const SLICE_DIR = Array.from({ length: SLICES }, (_, s) => { const a = ((s + 0.5) / SLICES) * TWO_PI; return [Math.cos(a), Math.sin(a)]; });
 
 // --- Buildings and props -------------------------------------------------------------------
-// Grandfather's old boat has the same mesh as the one by the jetty.
-export let BOAT = null;
+// The wreck on the bottom has the same mesh as the boat by the jetty.
+export let BOAT = null, BILGE = null;
+export const OAR = [];
 export const STAKES = [];
 export let TRAP = null;
-export const KEEP = { x: -31.55, z: JETTY.z1 + 0.7 };       // the middle of the keep box
+export const KEEP = { x: HOME - 31.55, z: JETTY.z1 + 0.7 };       // the middle of the keep box
 export const BENCHES = [];         // { x, z, yaw }: where she sits, and which way she looks
 export const PROPS = [];           // { model, x, y, z, ry, r (cull radius, units), sub }
 const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, model, x: Math.round(x * M), y: Math.round(-y * M), z: Math.round(z * M), ry, sub }; PROPS.push(p); return p; };
@@ -350,7 +359,7 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
   for (let x = JETTY.x0; x < JETTY.x1 - 0.1; x += 2.17) {
     const b = new Builder(), top = JETTY.h, x1 = Math.min(JETTY.x1, x + 2.17);
     b.box(0, top - 0.12, JETTY.z0, x1 - x, top, JETTY.z1, TEX.plank, { skip: (x > JETTY.x0 ? 'l' : '') + (x1 < JETTY.x1 ? 'r' : '') });
-    if (x > -36.5) for (const z of [JETTY.z0 + 0.1, JETTY.z1 - 0.3]) b.box(0.9, -0.05, z, 1.1, top - 0.1, z + 0.2, TEX.bark, { shade: [120, 90, 74, 60], skip: 't' });
+    if (x > JETTY.x0 + 2.5) for (const z of [JETTY.z0 + 0.1, JETTY.z1 - 0.3]) b.box(0.9, -0.05, z, 1.1, top - 0.1, z + 0.2, TEX.bark, { shade: [120, 90, 74, 60], skip: 't' });
     prop('jetty', b.done(), x, 0, 0, 0, 1).bias = 6;
   }
   for (const z of [JETTY.z1, -JETTY.tz]) {
@@ -438,13 +447,13 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
   // Wood pile, bench, chopping block.
   const pile = new Builder();
   pile.box(0, -0.1, 0, 0.8, 1.1, 2.6, TEX.logs, { skip: 't', cut: 0.6, shade: [140, 126, 112, 60] }); pile.box(-0.12, 1.1, -0.12, 0.92, 1.18, 2.72, TEX.plank, { cut: 0.55, uv: [0, 0, 32, 32], lift: 1 });
-  prop('wood pile', pile.done(), -48, ground(-48, 9), 9, 0);
+  prop('wood pile', pile.done(), HOME - 48, ground(HOME - 48, 9), 9, 0);
   const bench = new Builder();
   bench.box(-0.2, 0.38, -0.8, 0.2, 0.46, 0.8, TEX.plank, { cut: 0.8, lift: 1 }); for (const z of [-0.7, 0.55]) bench.box(-0.15, -0.12, z, 0.15, 0.38, z + 0.15, TEX.plank, { skip: 't' });
   // One by the house, and one between every two places to fish. They all face the lake.
   const plank = bench.done(), seat = (x, z, ry) => { const a = ry * Math.PI / 2048; prop('bench', plank, x, ground(x, z), z, ry); BENCHES.push({ x, z, yaw: Math.round(Math.atan2(Math.cos(a), -Math.sin(a)) * 2048 / Math.PI) & 4095 }); };
-  seat(-42.5, 3.4, 200);
-  for (const [i, d] of [[13, 4.2], [21, 4.2], [44, 4.2]]) { const a = (i / SPOKES) * TWO_PI, r = RADIUS[i] + d; seat(Math.cos(a) * r, Math.sin(a) * r, Math.round(2048 - a * 2048 / Math.PI) & 4095); }
+  seat(HOME - 42.5, 3.4, 200);
+  for (const [i, d] of [[13, 4.2], [21, 4.2], [27, 4.2], [41, 4.2], [48, 4.2]]) { const a = (i / SPOKES) * TWO_PI, r = RADIUS[i] + d; seat(Math.cos(a) * r, Math.sin(a) * r, Math.round(2048 - a * 2048 / Math.PI) & 4095); }
 
   // Stakes for the eel nets, out into the deep water at the mouth.
   for (let k = 0; k < 6; k++) {
@@ -476,21 +485,35 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
   const keep = new Builder(); keep.box(0, -0.1, 0, 1.3, 0.16, 0.7, TEX.plank, { shade: [128, 100, 80, 60] }); keep.box(0.45, 0.16, 0.18, 0.85, 0.2, 0.52, null, { col: rgb(74, 60, 46), lift: 3 });
   prop('keep box', keep.done(), KEEP.x - 0.65, 0, KEEP.z - 0.35, 60);
 
-  // Rowing boat, tied up beside the jetty.
-  const boat = new Builder(), st = [[-1.9, 0.5, 0.3], [-0.9, 0.62, 0.02], [0.4, 0.62, 0], [1.4, 0.42, 0.06], [2.1, 0.04, 0.36]];
-  const wood = rgb(150, 108, 66), dark = rgb(84, 62, 44), inner = rgb(116, 88, 58);
-  for (let i = 0; i < st.length - 1; i++) {
-    const [x0, w0, k0] = st[i], [x1, w1, k1] = st[i + 1], t = 0.46;
+  // The rowing boat: tarred outside, bare wood inside, bow towards +X. For each rib: metres along the
+  // boat, half the width and the height at the edge, and the same for the bottom. `lift` puts the
+  // inside behind whoever is in it.
+  const boat = new Builder(), ribs = [[-1.9, 0.5, 0.5, 0.3, 0.12], [-0.95, 0.62, 0.46, 0.38, 0.03], [0, 0.64, 0.45, 0.4, 0], [0.95, 0.54, 0.48, 0.28, 0.04], [1.6, 0.32, 0.54, 0.12, 0.13], [2.08, 0.03, 0.62, 0.02, 0.32]];
+  const tarred = rgb(104, 76, 56), low = rgb(58, 44, 36), bare = rgb(150, 122, 92), wet0 = rgb(84, 70, 56), edge = rgb(206, 190, 160), plankUV = uvRect(TEX.plank, 0, 0, 64, 32);
+  const pq = (x, y, z) => [x * M, -y * M, z * M];
+  for (let i = 0; i + 1 < ribs.length; i++) {
+    const [x0, w0, t0, b0, k0] = ribs[i], [x1, w1, t1, b1, k1] = ribs[i + 1];
     for (const s of [1, -1]) {
-      const a = [x0 * M, -t * M, s * w0 * M], b = [x1 * M, -(t + (i === 3 ? 0.12 : 0)) * M, s * w1 * M], cc = [x0 * M, k0 * -M, s * w0 * 0.5 * M], d = [x1 * M, -k1 * M, s * w1 * 0.5 * M];
-      const o = { c: [wood, wood, dark, dark] }, q = { c: [inner, inner, dark, dark] };
-      if (s > 0) { boat.quad(b, a, d, cc, o); boat.quad(a, b, cc, d, q); } else { boat.quad(a, b, cc, d, o); boat.quad(b, a, d, cc, q); }
+      const a = pq(x0, t0, s * w0), b = pq(x1, t1, s * w1), c = pq(x0, k0, s * b0), d = pq(x1, k1, s * b1), e = pq(x0, t0 + 0.02, s * Math.max(0, w0 - 0.06)), f = pq(x1, t1 + 0.02, s * Math.max(0, w1 - 0.06));
+      const out = { tex: TEX.plank, uv: plankUV, c: [tarred, tarred, low, low] }, inn = { tex: TEX.plank, uv: plankUV, c: [bare, bare, wet0, wet0], lift: -4 }, rim = { c: [edge, edge, edge, edge], lift: 1, both: true };
+      if (s > 0) { boat.quad(b, a, d, c, out); boat.quad(a, b, c, d, inn); } else { boat.quad(a, b, c, d, out); boat.quad(b, a, d, c, inn); }
+      boat.quad(a, b, e, f, rim);
     }
-    boat.quad([x0 * M, -k0 * M - 6, w0 * 0.5 * M], [x1 * M, -k1 * M - 6, w1 * 0.5 * M], [x0 * M, -k0 * M - 6, -w0 * 0.5 * M], [x1 * M, -k1 * M - 6, -w1 * 0.5 * M], { c: [inner, inner, inner, inner] });
+    boat.quad(pq(x0, k0 + 0.03, b0), pq(x1, k1 + 0.03, b1), pq(x0, k0 + 0.03, -b0), pq(x1, k1 + 0.03, -b1), { tex: TEX.plank, uv: plankUV, c: [wet0, wet0, wet0, wet0], lift: -7 });
+    boat.quad(pq(x0, k0, -b0), pq(x1, k1, -b1), pq(x0, k0, b0), pq(x1, k1, b1), { c: [low, low, low, low], lift: -8 });      // the underside, for the fish
   }
-  boat.quad([-1.9 * M, -0.46 * M, 0.5 * M], [-1.9 * M, -0.46 * M, -0.5 * M], [-1.9 * M, -0.3 * M, 0.25 * M], [-1.9 * M, -0.3 * M, -0.25 * M], { c: [wood, wood, dark, dark], both: true });
-  for (const x of [-1.1, 0.3]) boat.box(x, 0.3, -0.56, x + 0.26, 0.35, 0.56, null, { col: rgb(170, 128, 82) });
+  boat.quad(pq(-1.9, 0.5, 0.5), pq(-1.9, 0.5, -0.5), pq(-1.9, 0.12, 0.3), pq(-1.9, 0.12, -0.3), { tex: TEX.plank, uv: plankUV, c: [tarred, tarred, low, low], both: true });
+  for (const [x, w, y] of [[-1.6, 0.5, 0.36], [0.32, 0.58, 0.34], [1.3, 0.38, 0.42]]) boat.box(x, y - 0.05, -w, x + 0.28, y, w, TEX.plank, { lift: -1, shade: [150, 100, 96, 60] });
   BOAT = boat.done();
+  // What has leaked in, a sheet of water that follows the bottom. It is moved up and down as it fills.
+  const bilge = new Builder(), dim = rgb(58, 78, 84);
+  for (let i = 0; i < 3; i++) { const [x0, , , b0] = ribs[i], [x1, , , b1] = ribs[i + 1], q = 0.06; bilge.quad(pq(x0 + (i ? 0 : 0.12), 0, b0 + q), pq(x1, 0, b1 + q), pq(x0 + (i ? 0 : 0.12), 0, -b0 - q), pq(x1, 0, -b1 - q), { c: [dim, dim, dim, dim], semi: 1, both: true, lift: -6 }); }
+  BILGE = bilge.done();
+  // An oar in two pieces, for the hand and for the water, along +Z from the rowlock.
+  const loom = new Builder(), blade = new Builder(), ash = { col: rgb(186, 152, 104) };
+  loom.box(-0.022, -0.022, -0.52, 0.022, 0.022, 0.1, null, ash); blade.box(-0.02, -0.02, 0.1, 0.02, 0.02, 1.05, null, ash);
+  blade.quad(pq(0, 0.07, 1.05), pq(0, 0.075, 1.6), pq(0, -0.07, 1.05), pq(0, -0.075, 1.6), { c: [rgb(196, 164, 118), rgb(210, 200, 180), rgb(170, 138, 96), rgb(190, 180, 160)], both: true });
+  OAR.push(loom.done(), blade.done());
 
   // Boulders: a lumpy eight-sided pebble, reused at every size.
   const rock = new Builder(), ring = [];
@@ -511,8 +534,17 @@ const prop = (name, model, x, y, z, ry = 0, sub = 0) => { const p = { name, mode
   for (let k = 0; k < 9; k++) place(rr.range(14, 62), -rr.range(3, 16), rr.range(0.3, 0.7), true);
 }
 // Grandfather's old boat, on the bottom of the lake.
-export const WRECK = { x: 9 * M, z: 3 * M, y: Math.round(depthAt(9, 3) * M) - 20 };
-export const FLAGPOLE = { x: -43.5, z: -9.5 };
+export const WRECK = { x: 6 * M, z: 3 * M, y: Math.round(depthAt(6, 3) * M) - 20 };
+export const FLAGPOLE = { x: HOME - 43.5, z: -9.5 };
+// The rowing boat, where it is tied up: beside the jetty, with the bow out.
+export const MOORING = { x: HOME - 28.7, z: -3.4, yaw: 1120 };       // clear of the jetty's arm on the way to the middle
+// Every half spoke along the shore and every metre of the jetty: how far a place is from the nearest
+// one of them says whether a cast from land can reach it. The middle of the lake is 37 m away.
+const CASTING = [];
+for (let i = 0; i < SPOKES * 2; i++) { const a = (i / SPOKES) * Math.PI, r = (RADIUS[i >> 1] + RADIUS[wrapI((i + 1) >> 1)]) / 2 + 0.9; CASTING.push([Math.cos(a) * r, Math.sin(a) * r]); }
+for (let x = JETTY.x0; x <= JETTY.x1; x++) CASTING.push([x, 0]); CASTING.push([JETTY.x1, JETTY.tz], [JETTY.x1, -JETTY.tz]);
+export const offshore = (x, z) => { let d = 1e9; for (const [a, b] of CASTING) d = Math.min(d, (a - x) ** 2 + (b - z) ** 2); return Math.sqrt(d); };
+export const HEART = { x: 1, z: 4 };                       // the farthest from land
 
 export { rsin, rcos };
 

@@ -18,7 +18,7 @@ import { Sim } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { SPECIES, byId, lengthOf } from '../src/game/species.js';
 import { SPOTS } from '../src/game/cabin-data.js';
-import { TRAP, KEEP, BENCHES } from '../src/game/world.js';
+import { TRAP, KEEP, BENCHES, MOORING } from '../src/game/world.js';
 import { Sheet, writePNG } from './png.mjs';
 
 const cabin = await unpackCabin(), feast = await unpackFeast();
@@ -50,6 +50,17 @@ add('walk, first hint', (G) => { const [s] = lake(G); s.near = 'cabin'; freeze(s
 BENCHES.forEach((b, i) => add(`bench ${i + 1}`, (G) => { const [s, p] = lake(G, 'perch', { hour: 11 + i * 3 }); s.x = b.x - Math.sin(b.yaw * Math.PI / 2048) * 0.8; s.z = b.z - Math.cos(b.yaw * Math.PI / 2048) * 0.8; s.sit(); p.place(); p.event({ t: 'sit' }); s.events.length = 0; freeze(s); }));
 for (const [n, hour, ids] of [['one left, not yet', 13, SPECIES.slice(0, 6).map((q) => q.id)], ['two left', 17, SPECIES.slice(0, 5).map((q) => q.id)]]) { add(`goals, ${n}`, (G) => { const [s] = lake(G, 'perch', { hour, log: ids }); freeze(s); }); add(`map, ${n}`, (G) => { const [m] = lake(G, 'perch', { hour, log: ids }); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 }); add(`pause, ${n}`, (G) => { const [, p] = lake(G, 'perch', { hour, log: ids }); G.frame(0); G.overlay(new S.Pause(G, p)); }, { n: 12 }); }
 for (const hour of [8, 17]) add(`map, everything at ${hour}`, (G) => { const [m] = lake(G, 'perch', { hour, red: true }); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });
+// The boat: on the way in, out on the lake, in the middle, and beside a shore.
+const afloat = (G, o = {}, at = {}) => { const [s, p] = lake(G, 'zander', { hour: 17, ...o }); Object.assign(s.boat, at); s.x = s.boat.x; s.z = s.boat.z; s.yaw = s.boat.yaw; p.place(); return [s, p]; };
+const six = SPECIES.slice(0, 6).map((q) => q.id);
+add('beside the boat', (G) => { const [s, p] = lake(G, 'perch', { hour: 17, log: six }); s.x = MOORING.x; s.z = -0.8; s.yaw = 1500; s.near = 'boat'; s.catches = 6; p.place(); freeze(s); }, { n: 60 });
+add('rowing', (G) => { const [s] = afloat(G, { log: six }, { x: -30, z: 2, yaw: 1024, ph: 0.2, l: 1, r: 1 }); freeze(s); }, { n: 60 });
+add('rowing, by the shore', (G) => { const [s] = afloat(G, {}, { x: MOORING.x + 3, z: MOORING.z - 3, yaw: 1400 }); s.near = 'shore'; s.timer = 9; freeze(s); }, { n: 60 });
+for (const [n, hour] of [['now', 17], ['too early', 12]]) add(`the middle, ${n}`, (G) => { const [s, p] = afloat(G, { hour, log: six }); p.event({ t: 'middle' }); freeze(s); });
+add('fight from the boat', (G) => { const [s] = afloat(G); fight(s, { d: 7 }); freeze(s); }, { n: 60 });
+add('map, boat out', (G) => { const [m] = afloat(G, { log: six }); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });
+add('map, boat left', (G) => { const [m] = lake(G, 'perch', { hour: 18, log: six }); Object.assign(m.boat, { x: 30, z: -28, yaw: 600 }); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });
+add('zander, from the shore', (G) => { const [s, p] = lake(G, 'perch', { hour: 18, log: six }); p.nothing(); freeze(s); });
 add('too shallow', (G) => { const [s, p] = lake(G, 'trout'); p.event({ t: 'nowater', shallow: true }); freeze(s); });
 add('now biting', (G) => { const [s, p] = lake(G, 'perch', { hour: 16, log: SPECIES.slice(0, 6).map((q) => q.id) }); p.event({ t: 'biting', s: byId.zander }); freeze(s); });
 add('lure changed', (G) => { const [s, p] = lake(G); freeze(s); p.lureT = 1e6; }); add('ready', (G) => { const [s] = lake(G); s.mode = 'ready'; freeze(s); }, { n: 60 });

@@ -4,6 +4,7 @@ import { rsin, rcos, matrix, mulMatrix, rotMatrix, scaleMatrix } from '../hw/gte
 import { TEX, uvRect, buildCluts, cyclePalette } from '../lib/tex.js';
 import { OT, rgb, mulRgb, lerpRgb, winFor } from '../lib/gfx.js';
 import * as W from './world.js';
+import { inBoat, oar } from './boat.js';
 import { Rng } from './rng.js';
 
 const M = W.M;
@@ -39,7 +40,8 @@ const WATER_WIN = winFor(TEX.water), CAUSTIC_WIN = winFor(TEX.caustic);
 const waveV = W.WATERMESH.map((m) => new Int16Array(m.v));
 // Per-face scratch for the two water passes: the mirrored sky, then ripples.
 const reflFaces = W.WATERMESH.map((m) => ({ v: m.v, faces: m.faces.map((f) => ({ i: f.i, tex: null, uv: null, c: [0, 0, 0, 0], semi: 0, both: true })) }));
-const ripFaces = W.WATERMESH.map((m) => ({ v: m.v, faces: m.faces.map((f) => ({ i: f.i, tex: TEX.water, uv: new Array(8).fill(0), c: [0, 0, 0, 0], semi: 2, both: true, cuts: f.cuts, win: WATER_WIN })) }));
+// The ripples: cells of 2 x 4 m, each with the whole tile on it.
+const CELLS = 150, ripCells = { v: new Int16Array(CELLS * 12), faces: [] }, ripPool = Array.from({ length: CELLS }, (_, k) => ({ i: [0, 1, 2, 3].map((q) => k * 4 + q), tex: TEX.water, uv: new Array(8).fill(0), c: [0, 0, 0, 0], semi: 2, both: true, cuts: 2, win: WATER_WIN }));
 const rayFaces = W.WATERMESH.map((m) => ({ v: m.v, faces: m.faces.map((f) => ({ i: f.i, tex: TEX.caustic, uv: new Array(8).fill(0), c: [0, 0, 0, 0], semi: 2, both: true, cuts: f.cuts, win: CAUSTIC_WIN })) }));
 
 // The moon as it stands in the month: all of it faintly, and the lit part in rows two
@@ -267,33 +269,40 @@ export class Scene {
     const near = 2 * M, far = 26 * M, V = this.cam.view, vm = V.m, vt = V.t;
     const lo = mulRgb(e.top, 0x443e36), hi = lerpRgb(e.hor, e.fog, 1200);
     for (const s of list) {
-      const src = W.WATERMESH[s].v, v = waveV[s], rf = reflFaces[s].faces, pf = ripFaces[s].faces;
-      const nv = src.length / 3, col = this._wc || (this._wc = new Uint32Array(64)), rip = this._wr || (this._wr = new Uint32Array(64)), dz = this._wz || (this._wz = new Int32Array(64));
+      const src = W.WATERMESH[s].v, v = waveV[s], rf = reflFaces[s].faces;
+      const nv = src.length / 3, col = this._wc || (this._wc = new Uint32Array(64)), n = W.BED.length;
       for (let i = 0; i < nv; i++) {
         const x = src[i * 3], z = src[i * 3 + 2];
-        const shore = i < nv - 1 && i % 8 === 0;
+        const shore = i < nv - 1 && i % n === 0;
         v[i * 3 + 1] = shore ? 0 : (rsin(t * 34 + x * 3) * 3 + rsin(t * 23 + z * 4) * 3) >> 12;
         const d = Math.max(0, vt[2] + ((vm[6] * x + vm[8] * z) >> 12));
-        dz[i] = d;
         const k = Math.max(0, Math.min(4096, ((d - near) * 4096) / (far - near) | 0));
         col[i] = lerpRgb(lo, hi, k);
-        const w = Math.max(0, 52 - ((d * 52) / (26 * M)) | 0);
-        rip[i] = rgb(w, w, w);
       }
-      const ux = (t >> 1) & 63, uz = (t >> 2) & 63;
-      for (let f = 0; f < rf.length; f++) {
-        const a = rf[f], b = pf[f], I = a.i;
-        const bx = (src[I[0] * 3] >> 2) & ~63, bz = (src[I[0] * 3 + 2] >> 3) & ~63;
-        for (let k = 0; k < I.length; k++) {
-          const i = I[k];
-          a.c[k] = col[i]; b.c[k] = rip[i];
-          b.uv[k * 2] = Math.min(255, (src[i * 3] >> 2) - bx + ux + 128);
-          b.uv[k * 2 + 1] = Math.min(255, Math.max(0, (src[i * 3 + 2] >> 3) - bz + uz + 64));
-        }
-      }
+      for (const k of [1, 3]) for (let j = W.WIDE; j < n; j++) { const q = k * n + j; v[q * 3 + 1] = (v[(q - n) * 3 + 1] + v[(q + n) * 3 + 1]) >> 1; col[q] = lerpRgb(col[q - n], col[q + n], 2048); }
+      for (const f of rf) for (let k = 0; k < f.i.length; k++) f.c[k] = col[f.i[k]];
       g.draw(reflFaces[s], V, { v, sec: OT.BED, shift: 7, bias: 128, sub: 900, clipOnly: true, noFog: true, tint: 0x808080 });
-      g.draw(ripFaces[s], V, { v, sec: OT.WATER, shift: 11, sub: 560, maxZ: 26 * M, noFog: true });
     }
+  }
+
+  // The ripples are a sheet that follows the lens, on a grid that stays where it is. As part of the
+  // wheel they were pulled out of shape in the middle, where all its wedges meet.
+  ripples() {
+    const g = this.g, t = this.t, V = this.cam.view, m = V.m, R = 26 * M, CX = 256, CZ = 512, v = ripCells.v, ux = (t >> 1) & 63, uz = (t >> 2) & 63, side = 175 / g.gte.H; let n = 0;
+    const at = (x, z) => { const d = V.t[2] + ((m[6] * x + m[8] * z) >> 12); return [d, V.t[0] + ((m[0] * x + m[2] * z) >> 12)]; };
+    for (let iz = Math.floor((this.cam.z - R) / CZ); iz * CZ < this.cam.z + R; iz++) for (let ix = Math.floor((this.cam.x - R) / CX); ix * CX < this.cam.x + R && n < CELLS; ix++) {
+      const x = ix * CX, z = iz * CZ, p = [[x, z + CZ], [x + CX, z + CZ], [x, z], [x + CX, z]], q = p.map(([a, b]) => at(a, b));
+      if (q.every(([d]) => d < 40) || q.every(([d]) => d > R) || q.every(([d, w]) => w < -d * side) || q.every(([d, w]) => w > d * side)) continue;
+      if (W.shoreDist((x + CX / 2) / M, (z + CZ / 2) / M) > 2.4) continue;         // the land will be painted over it
+      const f = ripPool[n]; ripCells.faces[n] = f;
+      for (let k = 0; k < 4; k++) {
+        const [a, b] = p[k], w = Math.max(0, 52 - (Math.max(0, q[k][0]) * 52) / R) | 0, i = (n * 4 + k) * 3;
+        v[i] = a; v[i + 1] = (rsin(t * 34 + a * 3) * 3 + rsin(t * 23 + b * 4) * 3) >> 12; v[i + 2] = b;
+        f.c[k] = rgb(w, w, w); f.uv[k * 2] = ux + (k & 1) * 64; f.uv[k * 2 + 1] = uz + (k < 2 ? 64 : 0);
+      }
+      n++;
+    }
+    ripCells.faces.length = n; g.draw(ripCells, V, { sec: OT.WATER, shift: 11, sub: 560, noFog: true });
   }
 
   flatQuad(tex, x, y, z, r, color, sec, o = {}) {      // a decal lying on the water or the ground
@@ -318,6 +327,7 @@ export class Scene {
     this.surf(list);
     for (const s of list) this.bed(s);
     this.water(list);
+    this.ripples();
     for (const s of list) g.draw(W.WOODMESH[s], cam.view, { sec: OT.WORLD, bias: 4, sub: 900, tint: 0x808080 });
     if (g.t.mirror) for (const s of list) {
       if (W.BANKFOOT[s].some((F) => this.mirrored(F))) g.draw(W.SHOREREFL[s], cam.view, { sec: OT.MIRROR, shift: 6 });
@@ -350,13 +360,37 @@ export class Scene {
     this.eelTrap(W.TRAP.walls);
     for (const P of W.PROPS) this.object(P.model, P.x, P.y, P.z, P.ry, { rz: P.lean, sub: P.sub ? 1100 : 320, cuts: P.sub ? 3 : 1, bias: P.bias, tint: 0x808080 });
     for (const R of W.ROCKS) if (!R.under) this.object(R.model, R.x, R.y, R.z, R.ry, { s: R.s, sub: 320, cuts: 1, tint: 0x808080 });
-    const bob = (rsin(t * 40) * 5) >> 12;
-    this.object(W.BOAT, -30.6 * M | 0, 14 + bob, -3.1 * M | 0, 90, { rx: (rsin(t * 31) * 24) >> 12, rz: (rsin(t * 26) * 30) >> 12, sub: 320, cuts: 1 });
-    if (g.t.mirror) this.object(W.BOAT, -30.6 * M | 0, 10, -3.1 * M | 0, 90, { s: 4096, sy: -4096, sec: OT.MIRROR, shift: 6, tint: mulRgb(g.tint, 0x606060) });
+    this.rowboat();
     this.flag();
     this.smoke();
     if (e.lamp > 0.2) this.lamps(e.lamp);
     if (st && st.rain > 0) this.rain(st.rain);
+  }
+
+  // The rowing boat. `boat` is its place and its oars from the simulation; without one it lies by the
+  // jetty. Between strokes and while she fishes the oars lie inside it.
+  get bob() { return (rsin(this.t * 40) * 4) >> 12; }
+  rowboat() {
+    const g = this.g, t = this.t, B = this.boat || W.MOORING, x = B.x * M | 0, z = B.z * M | 0, y = 14 + this.bob, ry = B.yaw - 1024; if (this.depthOf(x, z) > 60 * M) return;
+    const o = { rx: (rsin(t * 31) * 24) >> 12, rz: ((rsin(t * 26) * 26) >> 12) + (B.surge || 0), tint: 0x808080 };
+    this.object(W.BOAT, x, y, z, ry, { ...o, sub: 320, cuts: 1 });
+    // It stands level, whatever the boat does, and a little higher at the end that is down.
+    if (this.depthOf(x, z) < 24 * M) this.object(W.BILGE, x, y - (0.07 + 0.09 * (B.leak === undefined ? 0.35 : B.leak)) * M | 0, z, ry, { rx: (rsin(t * 57) * 40) >> 12, rz: (rsin(t * 47) * 22) >> 12, tint: mulRgb(g.tint, 0x909090) });
+    if (g.t.mirror) this.object(W.BOAT, x, 10, z, ry, { s: 4096, sy: -4096, sec: OT.MIRROR, shift: 6, tint: mulRgb(g.tint, 0x606060) });
+    if (this.depthOf(x, z) > 30 * M) return;
+    const at = ([along, up, side]) => { const [px, pz] = inBoat(B, along, side); return [px * M, y - up * M, pz * M]; };
+    for (const side of [1, -1]) {
+      const q = B.rowing ? oar(B, side) : { lock: [-1.05, 0.38, side * 0.4], blade: [0.52, 0.42, side * 0.47] };
+      this.stick(W.OAR, at(q.lock), at(q.blade), 1);
+    }
+    if (B.rowing) { const a = at([-0.5, 0.4, 0.2]), b = at([-2.7, 1, 0.34]), c = rgb(116, 44, 32); g.gte.setMatrix(this.cam.view); g.line3(a.map(Math.round), b.map(Math.round), mulRgb(c, g.tint), {}); }        // the rod, out of the way over the stern
+  }
+  // Models along +Z, turned to point from `a` to `b`.
+  stick(models, a, b, lift) {
+    const d = b.map((v, i) => v - a[i]), n = Math.hypot(...d) || 1, f = d.map((v) => v / n), h = Math.hypot(f[0], f[2]) || 1, r = [f[2] / h, 0, -f[0] / h], u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+    if (this.depthOf(a[0] | 0, a[2] | 0) < 40) return;
+    for (let i = 0; i < 3; i++) { O.m[i * 3] = r[i] * 4096 | 0; O.m[i * 3 + 1] = u[i] * 4096 | 0; O.m[i * 3 + 2] = f[i] * 4096 | 0; O.t[i] = a[i] | 0; }
+    mulMatrix(this.cam.view, O, MV); for (const m of models) this.g.draw(m, MV, { bias: -lift, tint: 0x808080 });
   }
 
   flag() {
@@ -446,8 +480,9 @@ export class Scene {
     for (const R of W.ROCKS) if (R.under) this.object(R.model, R.x, R.y, R.z, R.ry, { s: R.s, sub: 320, cuts: 1, tint: 0x808080 });
     for (const P of W.STAKES) this.object(P.model, P.x, P.y, P.z, P.ry, { rz: P.lean, sub: 320, cuts: 1, tint: 0x808080 });
     this.eelTrap(W.TRAP.deep);
+    const B = this.boat || W.MOORING; this.object(W.BOAT, B.x * M | 0, 14 + this.bob, B.z * M | 0, B.yaw - 1024, { rz: (rsin(t * 26) * 26) >> 12, sub: 320, cuts: 1, bias: -4, tint: mulRgb(e.tint, 0x586458) });       // from below: a dark shape on the light
     this.object(W.BOAT, W.WRECK.x, W.WRECK.y, W.WRECK.z, 700, { rz: 420, rx: 90, sub: 320, cuts: 1, tint: mulRgb(e.tint, 0x506058) });
-    for (const z of [W.JETTY.z0 + 0.2, W.JETTY.z1 - 0.2]) for (let x = -35; x < -26; x += 2.17) {
+    for (const z of [W.JETTY.z0 + 0.2, W.JETTY.z1 - 0.2]) for (let x = W.JETTY.x0 + 4; x < W.JETTY.x1; x += 2.17) {
       const X = x * M | 0, Z = z * M | 0;
       if (this.depthOf(X, Z) > 120) { g.gte.setMatrix(cam.view); g.billboard(TEX.bark, X, W.depthAt(x, z) * M | 0, Z, 26, W.depthAt(x, z) * M | 0); }
     }

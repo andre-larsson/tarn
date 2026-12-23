@@ -124,6 +124,8 @@ const P = {
   fight: [[6, -90, -300, 40, 220, -560, 30, -720, -300, 50, -1000, -180, 160, 220, 200, 740, 0]],
   trophy: [[0, -30, 0, -30, 0, -620, -60, -560, -620, 60, -560, 0, 20, 0, 20, 0, 0]],
   net: [[14, 300, 0, -60, 0, -700, 60, -120, -300, -90, -760, -380, 520, 160, 420, 700, 0]],
+  // Both ends of a stroke: leaning out to the stern, and pulled up to her. The stroke says how far between them she is.
+  row: [[51, 390, 0, -190, 0, -560, 70, -200, -560, -70, -200, -900, 640, -900, 640, 0, 0], [51, -170, 0, 70, 0, 120, 150, -900, 120, -150, -900, -900, 700, -900, 700, 0, 0]],
   sit: [[34, 60, 0, 0, 0, -260, 60, -700, -260, -60, -700, -900, 900, -900, 900, 420, 0]],
 };
 export const POSES = P;
@@ -148,6 +150,7 @@ export class Angler {
     this.anim = 'idle'; this.at = 0; this.tick = 0;
     this.rodTip = [0, 0, 0]; this.hand = [0, 0, 0]; this.handL = [0, 0, 0];
     this.crank = 0; this.grip = 0; this.bend = 0; this.bendX = 0; this.showRod = true; this.speed = 0;
+    this.oars = null; this.reach = 0.5;            // where her hands are on them, and how far out she leans: 1 at the stern
   }
   play(name) { if (this.anim !== name) { this.anim = name; this.at = 0; } }
 
@@ -160,8 +163,8 @@ export class Angler {
     const seq = P[this.anim];
     const rate = this.anim === 'walk' ? this.speed : this.anim === 'idle' ? 0.05 : 0.5;
     this.at = (this.at + rate + seq.length) % seq.length;                 // backwards when she walks backwards
-    this.target = seq[Math.floor(this.at)] || seq[0];
-    const k = this.anim === 'throw' ? 0.75 : this.anim === 'walk' ? 0.8 : 0.42;
+    this.target = this.anim === 'row' ? seq[0].map((v, i) => seq[1][i] + (v - seq[1][i]) * this.reach) : seq[Math.floor(this.at)] || seq[0];
+    const k = this.anim === 'throw' ? 0.75 : this.anim === 'walk' || this.anim === 'row' ? 0.8 : 0.42;
     for (let i = 0; i < 17; i++) {
       let t = this.target[i];
       if (i === 1) t += lean; if (i === 2) t += side; if (i === 16) t += side * 2;
@@ -189,7 +192,7 @@ export class Angler {
     put(BODY.hips, hip);
     for (const [s, th, sh] of [[-1, p[11], p[12]], [1, p[13], p[14]]]) {
       put(BODY.thigh, joint(hip, s * 11, 4, 0, -th, 0, 0, A));
-      put(BODY.shin, joint(A, 0, 50, 0, -sh * -1, 0, 0, B));
+      put(BODY.shin, joint(A, 0, 50, 0, -sh, 0, 0, B));
     }
     const chest = joint(hip, 0, -20, 0, -p[1], p[2], 0, matrix());
     put(BODY.chest, chest, 6); put(BODY.collar, chest, 7);
@@ -198,7 +201,7 @@ export class Angler {
     put(BODY.head, head); put(BODY.hat, head, 8); put(BODY.hair, head, 7);
     const arm = (s, ux, uz, lo, hand) => {
       joint(chest, s * 24, -46, 0, -ux, 0, uz, A); joint(A, 0, UPPER, 0, -lo, 0, 0, B); applyMatrix(B, 0, FORE, 0, hand);
-      if (s < 0 && this.grip > 0.02 && this.showRod && !o.mirror) this.toHandle(W, p, hand);
+      if (this.oars) this.toPoint(W, this.oars[s > 0 ? 0 : 1], hand); else if (s < 0 && this.grip > 0.02 && this.showRod && !o.mirror) { const k = this.knob(W, p); this.toPoint(W, k.map((v, i) => hand[i] + (v - hand[i]) * this.grip), hand); }
       put(BODY.upperArm, A, 7); put(BODY.foreArm, B, 4);
     };
     arm(1, p[8], p[9], p[10], this.hand);
@@ -216,11 +219,11 @@ export class Angler {
   }
   knob(W, p) { return this.byRod(W, p, -14, 4 + (rcos(this.crank) * CRANK) / 4096, 12 + (rsin(this.crank) * CRANK) / 4096); }
 
-  // The left arm, bent so that the hand is on the handle. The pose says which way
+  // An arm, bent so that the hand is at T: on the handle of the reel, or on an oar. The pose says which way
   // the elbow points; two bones and a triangle do the rest. The sleeves give a
   // little when it is far away. A and B are the matrices of the arm.
-  toHandle(W, p, hand) {
-    const k = this.knob(W, p), S = A.t, T = [0, 1, 2].map((i) => hand[i] + (k[i] - hand[i]) * this.grip), u = T.map((v, i) => v - S[i]);
+  toPoint(W, T, hand) {
+    const S = A.t, u = T.map((v, i) => v - S[i]);
     const far = Math.hypot(...u) || 1, give = Math.max(1, Math.min(1.25, far / (UPPER + FORE - 2))), up = UPPER * give, fore = FORE * give, d = Math.max(12, Math.min(up + fore - 1, far)); for (let i = 0; i < 3; i++) u[i] /= far;
     const a = (d * d + up * up - fore * fore) / (2 * d), h = Math.sqrt(Math.max(0, up * up - a * a));
     const e = [B.t[0] - S[0] - W.m[0] / 200, B.t[1] - S[1], B.t[2] - S[2] - W.m[6] / 200], q = e[0] * u[0] + e[1] * u[1] + e[2] * u[2], v = e.map((w, i) => w - q * u[i]), n = Math.hypot(...v) || 1;

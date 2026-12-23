@@ -8,7 +8,7 @@ import * as W from './world.js';
 export const PLAN = {                           // where to stand (spoke), where to aim, what to use, when
   perch: { at: 'jetty', lure: 'spinner', hour: 10 }, roach: { at: 'jetty', lure: 'worm', hour: 12 }, bream: { at: 47, lure: 'worm', hour: 18 },
   tench: { at: 40, lure: 'worm', hour: 6.2 }, trout: { at: 16, lure: 'spinner', hour: 7.5 }, pike: { at: 25, lure: 'plug', hour: 13 },
-  zander: { at: 11, lure: 'jig', hour: 20 }, berta: { at: 10, lure: 'red', hour: 18.6 },
+  zander: { at: 'boat', lure: 'jig', hour: 20 }, berta: { at: 10, lure: 'red', hour: 18.6 },
 };
 
 export class Bot {
@@ -16,10 +16,10 @@ export class Bot {
   constructor(rng, skill = 0.7, target = null, style = 'reader') { this.rng = rng; this.skill = skill; this.target = target; this.style = style; this.hold = 0; this.t = 0; this.react = 0; this.phase = 0; }
 
   static stand(sim, id) {                       // puts the angler on the right piece of shore
-    const p = PLAN[id];
-    if (p.at === 'jetty') { sim.x = -26.8; sim.z = 0; sim.yaw = 1024; }
+    const p = PLAN[id]; sim.aboard = false; if (sim.mode === 'row') sim.mode = 'walk';
+    if (p.at === 'boat') { Object.assign(sim.boat, { x: W.HEART.x - 9, z: W.HEART.z, yaw: 1024 }); sim.board(); sim.events.length = 0; } else if (p.at === 'jetty') { sim.x = W.HOME - 26.8; sim.z = 0; sim.yaw = 1024; }
     else {
-      const a = (p.at + 0.5) * 64, r = W.RADIUS[p.at] + 0.9;
+      const a = (p.at + 0.5) * 64, r = (W.RADIUS[p.at] + W.RADIUS[(p.at + 1) & 63]) / 2 + 0.9;
       sim.x = (rcos(a) * r) / 4096; sim.z = (rsin(a) * r) / 4096;
       sim.yaw = Math.round((Math.atan2(-sim.x, -sim.z) * 2048) / Math.PI) & 4095;
     }
@@ -30,7 +30,7 @@ export class Bot {
     this.t++;
     const r = this.rng, sk = this.skill;
     switch (sim.mode) {
-      case 'walk': return this.t % 8 === 0 ? PAD.X : 0;
+      case 'walk': case 'row': return this.t % 8 === 0 ? PAD.X : 0;
       case 'ready': if (!this.goal) this.goal = r.range(0.45, 1); return sim.timer > 0.4 ? PAD.X : 0;
       case 'charge': { const go = sim.power > this.goal; if (go) this.goal = 0; return go ? 0 : PAD.X; }
       case 'water': {

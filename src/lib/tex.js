@@ -23,7 +23,7 @@ export const FONT = {
 };
 export const FISH_SHAPE = PACK.fish;
 // The same letters for writing on paper: a second palette leaves out the shadow.
-export const INK_CLUT = 486 << 6 | 976 >> 4;
+export const INK_CLUT = 511 << 6 | 1008 >> 4;          // the last of the fixed ones; the packer fills them from the first
 
 // UV corners of a sub-rectangle, in Z order.
 export function uvRect(t, u = 0, v = 0, w = t.w, h = t.h) {
