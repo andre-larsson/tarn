@@ -8,6 +8,7 @@ import { GPU } from '../src/hw/gpu.js';
 import { GTE, matrix, rsin, rcos, rotMatrix } from '../src/hw/gte.js';
 import { SPU, encodeADPCM, adsr } from '../src/hw/spu.js';
 import { MDEC } from '../src/hw/mdec.js';
+import { Movie, CUES, unpackMovie } from '../src/game/movie.js';
 import { TRICKS } from '../src/lib/gfx.js';
 import { Game, PAD } from '../src/game/game.js';
 import { MemoryCard } from '../src/game/memcard.js';
@@ -29,6 +30,7 @@ import { HOME, HEART, offshore, TRAP, KEEP, BENCHES, RADIUS, CABIN, SOLIDS, NETD
 import { game, measure, PARTS } from './holes.mjs';
 import { run as sorting, VIEWS } from './sort.mjs';
 import { list, look, problems, feast } from './ui.mjs';
+import { read } from './disc.mjs';
 
 const SCREENS = 9, FISH = ['perch', 'roach', 'bream', 'tench', 'trout', 'pike', 'zander'];
 const GROUPS = ['quick', 'game:start', ...FISH.map((f) => `game:${f}`), 'game:end', 'game:eel', 'menus', 'sorting', ...Array.from({ length: SCREENS }, (_, k) => `screens:${k}`), ...PARTS.map((p) => `ground:${p}`)], ONLY = process.argv[2];
@@ -127,6 +129,14 @@ await test('the map: Select or M, on foot, afloat and indoors, and the same butt
   for (const id of ['perch', 'zander']) { Bot.stand(s, id); const mode = s.mode; press(PAD.SELECT); assert.ok(open(), id); press(PAD.SELECT); assert.equal(G.over.length, 0); assert.equal(s.mode, mode); }
   Object.assign(s, { mode: 'water', lx: s.x + 9, lz: s.z, ly: 1, timer: 1, fish: [], twitchT: 9, stillT: 0, sinceMove: 9 }); press(PAD.SELECT); assert.ok(open()); press(PAD.CIR); assert.equal(s.mode, 'water', 'the lure is still out');
   s.aboard = false; s.mode = 'walk'; G.go(new Cabin(G, s), true); G.fadeK = 0; G.fadeTo = 0; for (let i = 0; i < 400 && G.screen.msg; i++) G.frame(i % 6 < 3 ? PAD.X : 0); press(PAD.SELECT); assert.ok(open(), 'indoors'); press(PAD.START); assert.equal(G.over.length, 0);
+});
+await test('intro: every sound exists and is heard, and it ends dark and silent', async () => {
+  const raw = read('intro.js', 'TARN_INTRO'), film = await unpackMovie(raw, Buffer.from(raw.data, 'base64')), G = new Game({ assets: { cabin, film }, store: memory() }); while (G.snd.loadNext());
+  let n = 0, blocks = 0; for (const v of film.codes) if (v === 0xfe00) blocks++; assert.equal(blocks, film.frames * 20 * 11 * 6); assert.equal(film.sizes.reduce((a, b) => a + b), film.codes.length);
+  const m = new Movie(film), fx = G.snd.fx.bind(G.snd), drag = []; G.snd.fx = (name, o) => { assert.ok(G.snd.S[name], name); n++; return fx(name, o); };
+  while (!m.done) { assert.equal(m.frame(G.gpu, G.snd), 4); drag.push(G.snd.loops.drag?.to || 0); for (let i = 0; i < 4; i++) G.snd.tick(); }
+  assert.equal(m.cue, CUES.length); assert.equal(n, CUES.filter((c) => c[1]).length); assert.ok(Math.max(...drag) > 0.5, 'the reel screams'); assert.ok(Object.values(G.snd.loops).every((l) => l.to === 0), 'silent at the end');
+  const V = G.gpu.vram, y = G.gpu.disp.y; let lit = 0; for (let r = 0; r < 240; r++) for (let x = 0; x < 480; x++) if (V[(y + r) * 1024 + x] & 0xf0f0) lit++; assert.equal(lit, 0, 'black');
 });
 await test('the feast: a clip for every page, and the words fit the eel', () => {
   const s = new Sim(1), eel = { n: 1, kg: 1, cm: 82, day: 2, hour: 6 }, last = (served) => feastPages(s, served).at(-6)[1], seen = new Set(), used = new Set(), ui = new Game({ assets: { cabin }, store: memory() }).ui;
