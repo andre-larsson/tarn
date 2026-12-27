@@ -4,7 +4,7 @@
 
 import { Game, PAD } from './game/game.js';
 import { unpackCabin } from './game/cabin.js';
-import { unpackFeast } from './game/feast.js';
+import { unpackClips } from './game/feast.js';
 import { unpackMovie } from './game/movie.js';
 import { b64 } from './lib/tex.js';
 import { Screen } from './present.js';
@@ -114,7 +114,8 @@ async function power() {
   try {
     const [cabin, film] = await Promise.all([unpackCabin(), disc('intro.js', 'TARN_INTRO', (f) => unpackMovie(f, b64(f.data)))]), opts = readOpts();
     game = new Game({ assets: { cabin, film }, store, opts, seed: Date.now() % 100000, hooks: { rumble, opts: applyOpts } });
-    disc('feast.js', 'TARN_FEAST', unpackFeast).then((f) => { game.assets.feast = f; });          // 6 MB that nobody needs before the last evening
+    // While the intro runs: first what a new game opens with, then 6 MB that nobody needs before the last evening.
+    disc('story.js', 'TARN_STORY', unpackClips).then((f) => { game.assets.story = f; return disc('feast.js', 'TARN_FEAST', unpackClips); }).then((f) => { game.assets.feast = f; });
     game.device(!document.body.classList.contains('touch')); screen = new Screen($('tv')); applyOpts(game.opts);
     window.tarn = { game, screen, get audio() { return ctx; } };
     $('cover').hidden = true; document.body.classList.add('running'); $('tv').focus({ preventScroll: true });

@@ -16,7 +16,7 @@ import { Play, HINTS, advice, goal, others, otherFish } from '../src/game/play.j
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
 import { Feast, FeastPage, feastPages, invitation } from '../src/game/feast.js';
-import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title, Loading } from '../src/game/screens.js';
+import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title, Loading, INTRO_TEXT } from '../src/game/screens.js';
 import { Sim, REEL, BENCH, HOUR } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
@@ -29,7 +29,8 @@ import { floats, ashore, hullDist, moored, REACH, DRY, FILLS, WARN, PLACES } fro
 import { HOME, HEART, offshore, TRAP, KEEP, BENCHES, RADIUS, CABIN, SOLIDS, NETDRY, inside, solidAt, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
 import { game, measure, PARTS } from './holes.mjs';
 import { run as sorting, VIEWS } from './sort.mjs';
-import { list, look, problems, feast } from './ui.mjs';
+import { StoryFilm, SAY, STOPS, CUES as STORY_CUES } from '../src/game/story.js';
+import { list, look, problems, feast, story } from './ui.mjs';
 import { read } from './disc.mjs';
 
 const SCREENS = 9, FISH = ['perch', 'roach', 'bream', 'tench', 'trout', 'pike', 'zander'];
@@ -137,6 +138,22 @@ await test('intro: every sound exists and is heard, and it ends dark and silent'
   while (!m.done) { assert.equal(m.frame(G.gpu, G.snd), 4); drag.push(G.snd.loops.drag?.to || 0); for (let i = 0; i < 4; i++) G.snd.tick(); }
   assert.equal(m.cue, CUES.length); assert.equal(n, CUES.filter((c) => c[1]).length); assert.ok(Math.max(...drag) > 0.5, 'the reel screams'); assert.ok(Object.values(G.snd.loops).every((l) => l.to === 0), 'silent at the end');
   const V = G.gpu.vram, y = G.gpu.disp.y; let lit = 0; for (let r = 0; r < 240; r++) for (let x = 0; x < 480; x++) if (V[(y + r) * 1024 + x] & 0xf0f0) lit++; assert.equal(lit, 0, 'black');
+});
+await test('the story film: whole frames, every sound, words that can be read, and a dark end', () => {
+  const c = story.clips.film, G = new Game({ assets: { cabin, story }, store: memory() }); while (G.snd.loadNext()); assert.equal(c.at.length, c.frames + 1); assert.equal(c.at[c.frames], c.codes.length); assert.equal(SAY.length, INTRO_TEXT.length);
+  for (let i = 0; i < c.frames; i++) { let blocks = 0; for (let j = c.at[i]; j < c.at[i + 1]; j++) if (c.codes[j] === 0xfe00) blocks++; assert.equal(blocks, 20 * 11 * 6, `frame ${i}`); }
+  SAY.forEach(([a, b], i) => { const t = INTRO_TEXT[i]; assert.ok(G.ui.wrap(t, 264).length <= 3, t); assert.ok(b - a > t.length / 20, `time to read: ${t}`); assert.ok(b * 15 < c.frames && (!i || a > SAY[i - 1][1])); });
+  let over = 0, n = 0; const F = new StoryFilm(G, INTRO_TEXT, () => { over++; }), fx = G.snd.fx.bind(G.snd), drag = []; G.snd.fx = (name, o) => { assert.ok(G.snd.S[name], name); n++; return fx(name, o); }; G.go(F, true); G.fadeK = 0; G.fadeTo = 0;
+  for (let i = 0; i < c.frames * 2 + 30; i++) { assert.equal(G.frame(0), 2, `on time at ${i}`); G.tick(); G.tick(); drag.push(G.snd.loops.drag?.to || 0); }
+  assert.equal(over, 1); assert.equal(n, STORY_CUES.filter((q) => q[1] && q[1][0] !== '>').length); assert.ok(!STORY_CUES.some((q) => q[1] === 'snap'), 'no gunshot'); const snap = STORY_CUES.find((q) => q[1] === null)[0] * 30; assert.ok(drag[Math.floor(snap) - 3] > 0.5 && drag.slice(Math.ceil(snap) + 1).every((v) => v === 0), 'the reel stops when the line breaks'); assert.equal(G.snd.song.name, 'cabin');
+  const V = G.gpu.vram; for (let y = 0; y < 176; y += 5) for (let x = 0; x < 320; x += 7) assert.equal(V[y * 1024 + 640 + x] & 0x6318, 0, 'black');
+});
+await test('the story film: one button to the next part, one past it all, and the photograph if there is no film', () => {
+  const start = (assets) => { const G = new Game({ assets: { cabin, ...assets }, store: memory() }); while (G.snd.loadNext()); G.go(new Title(G), true); G.newGame(); for (let i = 0; i < 40; i++) G.frame(0); return G; };
+  for (const none of [undefined, null]) assert.equal(start({ story: none }).screen.constructor.name, 'Story');
+  const G = start({ story }), F = G.screen, press = (b) => { G.frame(0); G.frame(b); }; assert.ok(F instanceof StoryFilm); for (const f of STOPS) { press(PAD.X); assert.equal(F.frame, f); } assert.equal(G.snd.song.name, 'cabin', 'the music of the part it lands in');
+  press(PAD.X); for (let i = 0; i < 60; i++) G.frame(0); assert.ok(G.screen instanceof Play); assert.equal(G.screen.sim.day, 1);
+  const H = start({ story }); H.frame(PAD.START); for (let i = 0; i < 60; i++) H.frame(0); assert.ok(H.screen instanceof Play); assert.ok(!H.snd.loops.drag?.to);
 });
 await test('the feast: a clip for every page, and the words fit the eel', () => {
   const s = new Sim(1), eel = { n: 1, kg: 1, cm: 82, day: 2, hour: 6 }, last = (served) => feastPages(s, served).at(-6)[1], seen = new Set(), used = new Set(), ui = new Game({ assets: { cabin }, store: memory() }).ui;

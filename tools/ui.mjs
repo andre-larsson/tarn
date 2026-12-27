@@ -22,10 +22,11 @@ import { SPECIES, byId, lengthOf } from '../src/game/species.js';
 import { SPOTS } from '../src/game/cabin-data.js';
 import { TRAP, KEEP, BENCHES, MOORING, HOME } from '../src/game/world.js';
 import { Sheet, writePNG } from './png.mjs';
-import { feastClips } from './disc.mjs';
+import { StoryFilm, SAY } from '../src/game/story.js';
+import { feastClips, storyClips } from './disc.mjs';
 
 const cabin = await unpackCabin();
-export const feast = await feastClips();
+export const [feast, story] = await Promise.all([feastClips(), storyClips()]);
 const LOG = (ids) => Object.fromEntries(ids.map((id, i) => [id, { n: i + 1, kg: byId[id].kg[1], cm: lengthOf(byId[id], byId[id].kg[1]), day: i + 1, hour: 6 + i * 2.3 }]));
 const seven = SPECIES.slice(0, 7).map((s) => s.id);
 
@@ -49,6 +50,7 @@ add('title', (G) => set(G, new S.Title(G)), { n: 60 });
 const title = (G, save) => { const t = new S.Title(G); if (save) G.save = { day: 12, log: LOG(seven) }; set(G, t); t.open(); return t; };
 add('title menu, new', (G) => { title(G); }); add('title menu, saved', (G) => { G.assets = { ...G.assets, film: {} }; title(G, true); }); add('title, sure?', (G) => { title(G, true).ask(); });
 S.INTRO_TEXT.forEach((t, i) => add(`story ${i + 1}`, (G) => { const s = new S.Story(G, S.INTRO_TEXT, () => {}); s.at = i; s.n = 1e4; set(G, s); }, { n: 60 }));
+for (const [n, sec] of [['the buttons', 1.5], ...SAY.map(([, b], i) => [`page ${i + 1}`, b - 0.2])]) add(`story film, ${n}`, (G) => { G.assets = { ...G.assets, story }; const f = new StoryFilm(G, S.INTRO_TEXT, () => {}); f.t = Math.round(sec * 30); f.step = () => {}; set(G, f); }, { n: 6 });
 for (const hour of [6, 12, 21, 1]) add(`walk ${hour}h`, (G) => { const [s] = lake(G, 'perch', { hour }); freeze(s); });
 add('walk, first hint', (G) => { const [s] = lake(G); s.near = 'cabin'; freeze(s); }, { n: 60 }); add('walk, rain', (G) => { const [s] = lake(G, 'trout', { hour: 13, day: 2 }); s.near = 'bench'; s.speed = 2; freeze(s); });
 BENCHES.forEach((b, i) => add(`bench ${i + 1}`, (G) => { const [s, p] = lake(G, 'perch', { hour: 11 + i * 3 }); s.x = b.x - Math.sin(b.yaw * Math.PI / 2048) * 0.8; s.z = b.z - Math.cos(b.yaw * Math.PI / 2048) * 0.8; s.sit(); p.place(); p.event({ t: 'sit' }); s.events.length = 0; freeze(s); }));
@@ -109,7 +111,7 @@ add('logbook, saved', (G) => { const [m] = lake(G); G.frame(0); const l = new S.
 for (const at of [0, 2, 5]) add(`tackle ${at}`, (G) => { const [m] = lake(G, 'perch', { red: at === 5 }); G.frame(0); const t = new S.Tackle(G, m); t.at = at; G.overlay(t); }, { n: 20 });
 const room = (G, o = {}) => { const s = new Sim(5); s.hour = o.hour ?? 9; s.flags.seenCabin = 1; const c = new Cabin(G, s); set(G, c); return c; };
 for (const p of SPOTS) add(`cabin, ${p.id}`, (G) => { const c = room(G, { hour: p.id === 'bed' ? 22 : 9 }); c.x = p.x; c.z = p.z; }, { n: 12 });
-add('cabin, talk', (G) => { const c = room(G); c.say('"I made two. She took the first in 1971. At Gropahålet, in the evening, deep and slow. Stop now and then. Good luck. You will need the good kind."'); c.msg.n = 1e4; });
+add('cabin, talk', (G) => { const c = room(G); c.say('"I made two. She took the first in 1934. At Gropahålet, in the evening, deep and slow. Stop now and then. Good luck. You will need the good kind."'); c.msg.n = 1e4; });
 add('bed', (G) => { const c = room(G); G.frame(0); G.openBed(c); }, { n: 12 });
 add('pause, dark trees', (G) => { const [s, p] = lake(G, 'perch', { hour: 21, log: seven, red: true }); Object.assign(s, { x: -27.1, z: -47, yaw: 2048 }); p.place(); G.frame(0); G.frame(0); G.overlay(new S.Pause(G, p)); }, { n: 12 });
 add('controls', (G) => { lake(G); G.frame(0); G.overlay(new S.Controls(G)); }, { n: 12 }); add('pause', (G) => { const [, p] = lake(G); G.frame(0); G.overlay(new S.Pause(G, p)); }, { n: 12 }); add('map', (G) => { const [m] = lake(G); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });

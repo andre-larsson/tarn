@@ -105,7 +105,7 @@ export class Cabin {
     if (id === 'window') { const w = s.weather(), h = s.hour; this.say(`${clock(h)}. ${w.rain > 0.1 ? 'Rain on the lake. The trout will like that.' : h < 5.6 || h > 20.3 ? 'Dark. Something heavy rolls out at Gropahålet.' : h < 8 ? 'Mist on the water. The tench feed now, by the lilies.' : h < 18 ? 'Broad daylight. Perch by the jetty, pike in the reeds.' : 'The light is going. Zander time, out where it is deep.'}`); return; }
     if (id === 'photo') {
       if (s.entries >= 7 && !s.flags.red) {
-        this.say(['Grandfather, laughing, the year before I was born.', 'There is something behind the frame. A spoon, painted red, and a note.', '"I made two. She took the first in 1971. At Gropahålet, in the evening, deep and slow. Stop now and then. Good luck. You will need the good kind."', 'You got the red spoon.'], () => { s.flags.red = true; s.stock.red = 1; s.lure = 5; this.snd.play('entry'); G.autosave(); });
+        this.say(['Grandfather, laughing, the year before I was born.', 'There is something behind the frame. A spoon, painted red, and a note.', '"I made two. She took the first in 1934. At Gropahålet, in the evening, deep and slow. Stop now and then. Good luck. You will need the good kind."', 'You got the red spoon.'], () => { s.flags.red = true; s.stock.red = 1; s.lure = 5; this.snd.play('entry'); G.autosave(); });
       } else if (s.log.berta) this.say('Grandfather, laughing. Both spoons hang under the frame now.');
       else this.say(['Grandfather, laughing, the year before I was born.', 'On the back: "Yngsjö, 1970. Nothing biting. Best day of the summer."']);
     }

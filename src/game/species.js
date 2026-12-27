@@ -68,7 +68,7 @@ export const SPECIES = [
     id: 'berta', place: 'At Gropahålet', when: 'evening', use: 'red spoon', spoke: 7, name: 'Old Berta', sv: 'Gammelgäddan', kg: [19.4, 19.4, 19.4], cm: 47, pull: 0.82, speed: 1.9, runs: 1.25, jump: 0.5,
     lures: { red: 1 }, band: [0.4, 1.2], zone: [0.45, 1], twitch: 0.4, pause: 1,
     where: (i, d, z) => near(i, 7.5, 6) * deep(z, 4), hour: (h) => span(h, 17, 22, 1),
-    hint: 'In the hole at Gropahålet, evenings. She has my red spoon. 1971. I was not ready.',
+    hint: 'In the hole at Gropahålet, evenings. She has my red spoon. 1934. I was not ready.',
   },
 ];
 // Not one of the eight: it is trapped, not fished for, and its page lies loose in the book.

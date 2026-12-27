@@ -91,7 +91,7 @@ Those marked **W** have a switch in the Graphics workshop.
 - **Painted rooms.** Two still pictures with 256 colours each, path-traced offline (`tools/render/cabin.html`).
 - **Furniture in front of her.** Parts of the picture are drawn again over Linda, at the depth of the furniture (`cabin.js` `draw`).
 - **A living picture.** The fire and the window are 24 palette entries. The window follows the time of day.
-- **A movie with words under it.** The intro goes past the graphics chip in 24-bit colour, where nothing can be drawn over it. The clips of the feast are decoded in 15 bits to the corner of video memory that holds the rooms, and drawn as a texture, so the text and the fades are ordinary packets (`feast.js`, `short` in `mdec.js`, `direct` in `gfx.js`). The decoder sets the top bit of every pixel, or black would be transparent.
+- **A movie with words under it.** The intro goes past the graphics chip in 24-bit colour, where nothing can be drawn over it. The story film and the clips of the feast are decoded in 15 bits to the corner of video memory that holds the rooms, and drawn as a texture, so the text and the fades are ordinary packets (`story.js`, `feast.js`, `short` in `mdec.js`, `direct` in `gfx.js`). The decoder sets the top bit of every pixel, or black would be transparent.
 - **Clips that never end.** The player reads at their own pace, so every clip ends in a loop whose last frame leads into its first. The room, the camera and the light are the same in the three clips where the photograph falls, so they join without a fade.
 - **Played backwards.** The movies have no frames that depend on others. Over the food the camera glides one way, and the way back is the same frames in reverse, for no data at all.
 - **Doors that load.** The next room is uploaded while the door swings open.
@@ -111,6 +111,6 @@ Those marked **W** have a switch in the Graphics workshop.
 
 - The CPU's time is an estimate: a cost per polygon, vertex and packet, not an emulated processor.
 - Graphics time ignores memory page breaks and texture cache misses, which cost real games a lot.
-- The disc is not emulated: the clips of the feast lie in memory, 14 MB of it, where a console would have read them as they played. The movies' Huffman stage is replaced by the browser's own inflate.
+- The disc is not emulated: the story film and the clips of the feast lie in memory, 14 MB each, where a console would have read them as they played. The movies' Huffman stage is replaced by the browser's own inflate.
 - Sound samples are synthesised in full quality and then packed, as a studio would have done.
 - The page can show the picture sharp, as composite video, or on a tube. That part is a modern shader, ported from `ps1-gfx`.

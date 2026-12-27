@@ -6,10 +6,10 @@ import { rgb } from '../lib/gfx.js';
 import { PAD } from './sim.js';
 import { Menu, COL } from './ui.js';
 
-// Unpacks the clips from the file the page hands over (public/feast.js). `from` is where the loop
+// Unpacks the clips from a file the page hands over (public/feast.js, public/story.js). `from` is where the loop
 // at the end of a clip begins: what comes before it is seen once.
 // With -1 the clip runs to its end and backwards again: every frame is whole, so they can be decoded in any order.
-export async function unpackFeast({ w, h, clips }) {
+export async function unpackClips({ w, h, clips }) {
   const out = {};
   await Promise.all(Object.entries(clips).map(async ([k, c]) => {
     const s = new Blob([b64(c.data)]).stream().pipeThrough(new DecompressionStream('deflate-raw')), at = [0]; for (const n of c.sizes) at.push(at[at.length - 1] + n);

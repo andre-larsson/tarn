@@ -19,6 +19,7 @@ import { Play } from './play.js';
 import { Cabin } from './cabin.js';
 import { Boot, Title, Story, Door, Logbook, Tackle, TrapPage, KeepPage, Bed, Pause, Trophy, Ending, Credits, INTRO_TEXT, pageOf, MapPage, Loading } from './screens.js';
 import { Feast, FeastPage } from './feast.js';
+import { StoryFilm } from './story.js';
 import * as W from './world.js';
 
 const VBLANK = { ntsc: 564480, pal: 677376 };
@@ -26,7 +27,7 @@ export const DEFAULTS = { control: 'tank', output: 'composite', region: 'ntsc', 
 const RESET = PAD.L1 | PAD.L2 | PAD.R1 | PAD.R2 | PAD.START | PAD.SELECT;
 
 export class Game {
-  // assets: { cabin, film? }, store: localStorage-like, hooks: { rumble(strength, ms), opts(o) }
+  // assets: { cabin, film?, story?, feast? }, store: localStorage-like, hooks: { rumble(strength, ms), opts(o) }
   constructor({ assets, store, hooks = {}, opts = {}, seed = 1 }) {
     this.gpu = new GPU(); this.gte = new GTE(); this.spu = new SPU();
     this.g = new Gfx(this.gpu, this.gte); this.sc = new Scene(this.g); this.ui = new UI(this.g); this.snd = new Sound(this.spu);
@@ -58,7 +59,7 @@ export class Game {
   // The button that closed a page must not reach the lake as well.
   closeOverlay(all) { if (this.screen && this.screen.sim) this.screen.sim.prev = 0xffff; if (all) this.over = []; else this.over.pop(); if (!this.over.length) { this.snd.duckTo = 1; this.prev = -1; } if (this.screen) this.screen.force = true; this.fresh = true; }
 
-  newGame() { const sim = new Sim((this.seed * 7919 + this.t) | 0); this.go(new Story(this, INTRO_TEXT, () => this.go(new Play(this, sim)))); }
+  newGame() { const sim = new Sim((this.seed * 7919 + this.t) | 0), First = this.assets.story ? StoryFilm : Story; this.go(new First(this, INTRO_TEXT, () => this.go(new Play(this, sim)))); }
   startGame(save) { const sim = new Sim((this.seed * 7919 + this.t) | 0, save); this.sim = sim; this.go(new Cabin(this, sim)); }
   get theSim() { return this.screen.sim || null; }
   door(into) {

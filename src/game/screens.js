@@ -477,4 +477,4 @@ export class Credits {
   }
 }
 
-export const INTRO_TEXT = ['Yngsjö, September 1998. Grandfather left me the house, a boat that leaks, and his logbook.', 'Eight fish live in this lake. He caught seven of them and wrote down how.', 'The eighth page says only this: "Old Berta. She has my red spoon."', 'The will had one line for me. "Fill the book, Linda. Take your time."'];
+export const INTRO_TEXT = ['Yngsjö, September 1998. Grandfather left me the house, a boat that leaks, and his logbook.', 'Eight fish live in this lake. He caught seven of them and wrote down how.', 'The eighth page says only this: "Old Berta. She has my red spoon."', 'The will had one line for me. "Fill the book, Linda. And find my red spoon."'];
