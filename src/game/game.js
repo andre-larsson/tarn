@@ -93,7 +93,8 @@ export class Game {
     this.saveT = 70;
     return this.saveOk;
   }
-  reload() { uploadTextures(this.gpu); this.sc.clutMode = -1; this.fresh = true; }
+  // The picture is off while they load: the display may still be reading that memory as a movie. The next frame drawn turns it on.
+  reload() { this.gpu.disp.on = false; uploadTextures(this.gpu); this.sc.clutMode = -1; this.fresh = true; }
 
   cardIcon(x, y, t) { this.g.image(TEX.perch, x, y + ((t >> 3) & 1), 20, 14, { z: 4, u: 0, v: 0, clut: TEX.perch.clut }); }
   // --- One frame --------------------------------------------------------------------

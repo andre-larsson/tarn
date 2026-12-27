@@ -26,7 +26,7 @@ The numbers for the machine come from the public hardware documentation written 
 | Notes are resampled with a soft four-point filter | High notes lose their edge | `spu.js` |
 | The reverb unit runs at half rate in sound memory | The hall is dark, and it costs memory | `spu.js` `_reverb` |
 | Movies are 8 × 8 blocks, decoded in 16-pixel strips | Blocky water, smeared colour | `mdec.js` |
-| The movie runs in 24-bit mode, which overwrites the textures | Textures are uploaded again afterwards | `movie.js`, `game.js` `reload` |
+| The movie runs in 24-bit mode, which overwrites the textures | Textures are uploaded again afterwards, with the screen switched off, or they would show as static | `movie.js`, `game.js` `reload` |
 | When a frame is late, the game slows down | About 10% of frames in a full run take three blanks | `game.js` `frame` |
 | 50 Hz televisions | Black bars, and everything 17% slower, music too | Options, Region |
 | A memory card has 15 blocks of 8 KB with XOR checksums | Saves take one block, with an animated icon and a full-width title | `memcard.js` |

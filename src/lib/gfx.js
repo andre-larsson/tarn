@@ -149,7 +149,7 @@ export class Gfx {
       cpu, gpu: st.ticks, prims: this.prims, words: this.pp - PRIM_AT[this.buf], polys: st.polys,
       dropped: this.dropped, pixels: st.pixels, busy,
     };
-    gpu.disp.x = 0; gpu.disp.y = by; gpu.disp.w = 320; gpu.disp.h = 240; gpu.disp.depth24 = false;
+    gpu.disp.x = 0; gpu.disp.y = by; gpu.disp.w = 320; gpu.disp.h = 240; gpu.disp.depth24 = false; gpu.disp.on = true;
     return busy;
   }
 

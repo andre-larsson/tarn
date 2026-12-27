@@ -16,7 +16,7 @@ import { Play, HINTS, advice, goal, others, otherFish } from '../src/game/play.j
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
 import { Feast, FeastPage, feastPages, invitation } from '../src/game/feast.js';
-import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title, Loading, HowTo, HOWTO, INTRO_TEXT } from '../src/game/screens.js';
+import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title, Loading, HowTo, HOWTO, MovieScreen, INTRO_TEXT } from '../src/game/screens.js';
 import { Sim, REEL, BENCH, HOUR } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
@@ -138,6 +138,15 @@ await test('intro: every sound exists and is heard, and it ends dark and silent'
   while (!m.done) { assert.equal(m.frame(G.gpu, G.snd), 4); drag.push(G.snd.loops.drag?.to || 0); for (let i = 0; i < 4; i++) G.snd.tick(); }
   assert.equal(m.cue, CUES.length); assert.equal(n, CUES.filter((c) => c[1]).length); assert.ok(Math.max(...drag) > 0.5, 'the reel screams'); assert.ok(Object.values(G.snd.loops).every((l) => l.to === 0), 'silent at the end');
   const V = G.gpu.vram, y = G.gpu.disp.y; let lit = 0; for (let r = 0; r < 240; r++) for (let x = 0; x < 480; x++) if (V[(y + r) * 1024 + x] & 0xf0f0) lit++; assert.equal(lit, 0, 'black');
+});
+await test('intro: nothing of the textures shows on the way to the title, watched to the end or skipped', async () => {
+  const raw = read('intro.js', 'TARN_INTRO'), film = await unpackMovie(raw, Buffer.from(raw.data, 'base64'));
+  for (const skip of [false, true]) {
+    const G = new Game({ assets: { cabin, film }, store: memory() }), px = new Uint8Array(320 * 240 * 4), dark = () => { G.gpu.scanout(px); return px.every((v, i) => (i & 3) === 3 || v === 0); }; while (G.snd.loadNext()); G.go(new MovieScreen(G), true);
+    for (let i = 0; i < (skip ? 40 : film.frames); i++) G.frame(0);
+    assert.equal(dark(), !skip, 'the film ends on black, and is skipped from a picture'); G.frame(skip ? PAD.START : 0);
+    assert.ok(G.screen instanceof Title); assert.ok(dark(), 'the frame in which the textures are loaded'); G.frame(0); assert.ok(G.gpu.disp.on && !G.gpu.disp.depth24, 'the title is drawn');
+  }
 });
 await test('the story film: whole frames, every sound, words that can be read, and a dark end', () => {
   const c = story.clips.film, G = new Game({ assets: { cabin, story }, store: memory() }); while (G.snd.loadNext()); assert.equal(c.at.length, c.frames + 1); assert.equal(c.at[c.frames], c.codes.length); assert.equal(SAY.length, INTRO_TEXT.length);
