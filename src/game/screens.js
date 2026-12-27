@@ -7,7 +7,8 @@ import { Builder } from './world.js';
 import { rsin, rcos } from '../hw/gte.js';
 import * as W from './world.js';
 import { drawFish, drawLure } from './actor.js';
-import { PAD, Sim } from './sim.js';
+import { PAD, Sim, SLACK, TIGHT, RED } from './sim.js';
+import { WARN } from './boat.js';
 import { SPECIES, PAGES, LURES, byId, nextPage } from './species.js';
 import { forecast, nightOf } from './night.js';
 import { drawMoon } from './scene.js';
@@ -88,6 +89,7 @@ export class Title {
     this.menu = new Menu(() => [
       ...(has ? [{ label: `Continue (day ${G.save.day})`, act: () => G.startGame(G.save) }] : []),
       { label: 'New game', act: () => { if (has) this.ask(); else G.newGame(); } },
+      { label: 'How to play', act: () => G.overlay(new HowTo(G)) },
       { label: 'Options', act: () => G.overlay(new Options(G)) },
       { label: 'Graphics workshop', act: () => G.overlay(new Workshop(G)) },
       ...(G.assets.film ? [{ label: 'Watch the intro', act: () => G.go(new MovieScreen(G)) }] : []),
@@ -110,8 +112,8 @@ export class Title {
     const tag = ui.width('Eight fish. One of them remembers.') + 12; ui.plate(160 - (tag >> 1), 103, tag, 15);
     ui.text('Eight fish. One of them remembers.', 160, 104, { align: 1, color: rgb(214, 206, 184) });
     if (!this.menu) { ui.plate(92, 162, 136, 25); ui.plate(124, 211, 72, 15); if ((t >> 4) & 1 || t < 30) ui.text(ui.keys ? 'PRESS ENTER' : 'PRESS START', 160, 164, { big: true, align: 1 }); ui.text('2026 A403', 160, 212, { align: 1, color: rgb(140, 142, 144) }); } else {
-      const n = this.menu.list.length, top = this.sure ? 34 : 0, h = n * 17 + 16 + top; ui.window(58, 126, 204, h); this.menu.draw(ui, 70, 135 + top, 180, { step: 17 });
-      if (this.sure) ['A new game replaces your save', `from day ${G.save.day}, ${Object.keys(G.save.log).length} of 8 fish.`].forEach((l, i) => ui.text(l, 74, 135 + i * 14, { color: COL.gold }));
+      const n = this.menu.list.length, top = this.sure ? 34 : 0, h = n * 15 + 14 + top; ui.window(58, 121, 204, h); this.menu.draw(ui, 70, 129 + top, 180, { step: 15 });
+      if (this.sure) ['A new game replaces your save', `from day ${G.save.day}, ${Object.keys(G.save.log).length} of 8 fish.`].forEach((l, i) => ui.text(l, 74, 129 + i * 14, { color: COL.gold }));
     }
     return f;
   }
@@ -285,32 +287,108 @@ export class Bed {
 export class Pause {
   constructor(game, base) {
     this.game = game; this.sim = base.sim; const inside = base instanceof Cabin, open = (o) => () => game.overlay(o());
-    this.menu = new Menu([{ label: 'Carry on', act: () => game.closeOverlay() }, { label: 'Logbook', act: open(() => new Logbook(game, base.sim, pageOf(base.sim))) }, { label: 'Map', act: open(() => new MapPage(game, base.sim, inside)) }, { label: 'Controls', act: open(() => new Controls(game)) }, { label: 'Options', act: open(() => new Options(game)) }, { label: 'Graphics workshop', act: open(() => new Workshop(game)) }, { label: 'Save and quit', act: () => { game.autosave(); game.quit(); } }]);
+    this.menu = new Menu([{ label: 'Carry on', act: () => game.closeOverlay() }, { label: 'Logbook', act: open(() => new Logbook(game, base.sim, pageOf(base.sim))) }, { label: 'Map', act: open(() => new MapPage(game, base.sim, inside)) }, { label: 'How to play', act: open(() => new HowTo(game)) }, { label: 'Controls', act: open(() => new Controls(game)) }, { label: 'Options', act: open(() => new Options(game)) }, { label: 'Graphics workshop', act: open(() => new Workshop(game)) }, { label: 'Save and quit', act: () => { game.autosave(); game.quit(); } }]);
   }
   step(inp) { if (inp.hit(PAD.CIR) || inp.hit(PAD.START)) { this.game.snd.fx('move'); this.game.closeOverlay(true); } else this.menu.step(inp, this.game.snd); }
   draw() {
     const ui = this.game.ui, n = goal(this.sim), y = n ? 82 : 56;
     ui.text('PAUSED', 160, 14, { big: true, align: 1 });
     if (n) n.forEach((l, i) => ui.text(l, 160, 38 + i * 13, { align: 1, color: i ? rgb(124, 126, 128) : COL.gold }));
-    ui.window(54, y, 212, 134); this.menu.draw(ui, 68, y + 11, 184, { step: 16 });
+    ui.window(54, y, 212, 134); this.menu.draw(ui, 68, y + 9, 184, { step: 15 });
   }
 }
 // Opens the book on the page the game is talking about.
 export const pageOf = (sim) => { const n = nextPage(sim); return n ? SPECIES.indexOf(n.s) : 0; };
 
 // Every button, by name. On a keyboard both names are shown.
+function buttonTable(ui) {
+  const keys = ui.keys, rows = [[['up', 'down', 'left', 'right'], 'Walk, row, aim, lean', 'Arrows'], ['x', 'Cast, reel, choose', 'X, Space'], ['o', 'Strike, twitch, net, use, back', 'C'], ['s', 'Run, row hard, cancel a cast', 'Z, Shift'], ['t', 'Cycle quests, view of the lure', 'V'], [['L1', 'R1'], 'Change lure', 'Q, E'], ['R2', 'By the boat: straight across', 'F'], ['select', 'Map', 'M'], ['start', 'Pause', 'Enter']];
+  ui.keys = false;                                                  // the pictures of the controller's buttons, with the key beside them
+  rows.forEach(([b, what, key], i) => {
+    const y = 42 + i * 17; let x = 28; for (const q of Array.isArray(b) ? b : [b]) x += ui.button(q, x, y) + 1;
+    ui.text(what, 92, y); if (keys) ui.text(key, 292, y, { align: 2, color: COL.gold });
+  });
+  ui.keys = keys;
+}
+
 export class Controls {
   constructor(game) { this.game = game; }
   step(inp) { if (inp.any) { this.game.snd.fx('move'); this.game.closeOverlay(); } }
   draw() {
-    const ui = this.game.ui, keys = ui.keys, rows = [[['up', 'down', 'left', 'right'], 'Walk, row, aim, lean', 'Arrows'], ['x', 'Cast, reel, choose', 'X, Space'], ['o', 'Strike, twitch, net, use, back', 'C'], ['s', 'Run, row hard, cancel a cast', 'Z, Shift'], ['t', 'Cycle quests, view of the lure', 'V'], [['L1', 'R1'], 'Change lure', 'Q, E'], ['R2', 'By the boat: straight across', 'F'], ['select', 'Map', 'M'], ['start', 'Pause', 'Enter']];
-    ui.window(16, 24, 288, 178, { title: 'Controls' });
-    ui.keys = false;
-    rows.forEach(([b, what, key], i) => {
-      const y = 42 + i * 17; let x = 28; for (const q of Array.isArray(b) ? b : [b]) x += ui.button(q, x, y) + 1;
-      ui.text(what, 92, y); if (keys) ui.text(key, 292, y, { align: 2, color: COL.gold });
-    });
-    ui.keys = keys; ui.prompts([['o', 'Close']], 160, 210, 1, true);
+    const ui = this.game.ui; ui.window(16, 24, 288, 178, { title: 'Controls' }); buttonTable(ui);
+    ui.prompts([['o', 'Close']], 160, 210, 1, true);
+  }
+}
+
+// --- How to play ------------------------------------------------------------------------
+// A few pages, each with the gauge it talks about, moving as it does on the lake.
+let example = null;                                  // the box in the top left corner, as a new game shows it
+const goalBox = () => { if (!example) { const s = new Sim(1); s.hour = 9; example = goal(s); } return example; };
+export const HOWTO = [
+  {
+    title: 'The logbook', text: ["Catch the eight fish in grandfather's logbook.", 'The box at the top left names a fish, where it is, what to use and when it bites.', '{t} picks another fish. {select} opens the map. On a bench, {o} lets time pass.'],
+    art({ ui, sc }, t) {
+      const l = goalBox(); ui.plate(28, 38, Math.max(...l.map((q) => ui.width(q))) + 10, 43);
+      l.forEach((q, i) => ui.text(q, 32, 40 + i * 13, { color: i ? rgb(118, 122, 126) : COL.gold }));
+      drawFish(sc, 'perch', 109, -82, 380, 3072 + (Math.sin(t * 0.05) * 160 | 0), 118, { ph: t * 90, amp: 90, noFog: true, sec: OT.HUD, shift: 7 });
+    },
+  },
+  {
+    title: 'Casting', text: ['Face the water and press {x} to get the rod ready. Aim with {left} {right}.', 'Hold {x}, and let go near the white line to cast far.', '{L1} {R1} change lure. {s} calls off a cast.'],
+    art({ g, ui }, t) {
+      const p = (t / 32) % 2, v = p < 1 ? p : 2 - p;
+      ui.gauge(90, 56, 140, 9, v, rgb(60, 150, 90), v > 0.93 ? rgb(255, 240, 150) : rgb(230, 170, 60)); g.tile(220, 52, 2, 17, rgb(250, 240, 200), { z: 3 });
+    },
+  },
+  {
+    title: 'The bite', text: ['Hold {x} to reel fast, or tap it to reel slowly. {o} twitches the lure.', 'When a fish follows, fill its bar to make it bite.', 'Press {o} when the rings meet. With the worm, wait until the float goes under.'],
+    art({ ui }, t) {
+      const k = (t % 60) - 36, now = Math.abs(k) < 5, r = now ? 18 : Math.max(8, 18 - k * 0.3);      // never past the text under it
+      ui.ring(160, 57, 16, 20, rgb(240, 180, 50), 8); ui.ring(160, 57, r - 1.5, r + 1.5, now ? rgb(255, 255, 255) : rgb(200, 226, 240), 7);
+      ui.bigButton('o', 100, 45, 3); ui.text(now ? 'Now!' : k < 0 ? 'Ready...' : 'Quick!', 198, 47, { big: true, color: now ? rgb(255, 240, 170) : k < 0 ? COL.gold : COL.hot });
+    },
+  },
+  {
+    title: 'The fight', text: ['Hold {x} to reel. Let go before the line turns red, or it snaps.', 'When the fish runs, lean the way the arrow points.', 'When it jumps, {up} lowers the rod.', 'Once it is tired and close, {o} nets it.'],
+    art({ g, ui, t: clock }, t) {
+      const v = 0.52 + Math.sin(t * 0.06) * 0.42, hot = v > RED / 100, slack = v < SLACK / 100, tight = v > TIGHT / 100, at = (q) => Math.round(1.6 * q);
+      ui.text('Line', 74, 52, { align: 2, color: rgb(118, 122, 126) });
+      ui.gauge(80, 54, 160, 9, v, slack ? rgb(70, 90, 130) : rgb(60, 140, 90), hot ? rgb(255, 60 + (clock & 2) * 50, 40) : tight ? rgb(230, 170, 50) : rgb(130, 200, 90), { zones: [[0, at(SLACK), rgb(28, 44, 84)], [at(RED), 160, rgb(104, 26, 20)]] });
+      g.tile(80 + at(RED), 52, 1, 13, rgb(255, 90, 60), { z: 3 }); g.tile(80 + at(SLACK), 52, 1, 13, rgb(120, 140, 200), { z: 3 });
+      ui.text(hot ? 'Too tight' : tight ? 'Tight' : slack ? 'Slack' : 'Good', 248, 52, { color: hot ? COL.hot : tight ? COL.gold : slack ? COL.blue : COL.green });
+    },
+  },
+  {
+    title: 'Boat and house', text: ['By the boat, {o} gets in and {R2} goes straight across. Row with {up} {left} {right}.', 'The boat leaks. Go ashore to empty it before the bar is full.', 'In the house: the logbook, a tackle box that is always full, and a bed.'],
+    art({ ui }, t) {
+      const v = (t % 150) / 150, k = v >= WARN[1] ? 2 : v >= WARN[0] ? 1 : 0;
+      ui.text('Leak', 90, 52, { color: [rgb(118, 122, 126), COL.gold, COL.hot][k] }); ui.gauge(122, 56, 108, 5, v, [rgb(50, 80, 120), rgb(150, 100, 40), rgb(150, 40, 24)][k], [rgb(110, 160, 200), rgb(230, 180, 80), rgb(255, 90, 60)][k]);
+    },
+  },
+  { title: 'Controls', table: true },
+];
+
+// From the title and the pause menu it lies over the picture, and closes again. After the story
+// film it is a screen of its own, and `done` goes on to the lake.
+export class HowTo {
+  constructor(game, done) { this.game = game; this.done = done; this.at = 0; this.t = 0; }
+  step(inp) {
+    const G = this.game, last = HOWTO.length - 1; this.t++;
+    if (inp.hit(PAD.CIR) || inp.hit(PAD.START) || (this.at === last && inp.hit(PAD.X))) { G.snd.fx('page', { vol: 0.5 }); if (this.done) this.done(); else G.closeOverlay(); return; }
+    const d = (inp.rep(PAD.RIGHT) || inp.hit(PAD.R1) || inp.hit(PAD.X) ? 1 : 0) - (inp.rep(PAD.LEFT) || inp.hit(PAD.L1) ? 1 : 0), to = Math.max(0, Math.min(last, this.at + d));
+    if (to !== this.at) { this.at = to; this.t = 0; G.snd.fx('page', { vol: 0.6 }); }
+  }
+  draw() {
+    const G = this.game, { g, ui, sc } = G, P = HOWTO[this.at], last = this.at === HOWTO.length - 1;
+    if (this.done) g.clearColor = rgb(10, 9, 12);
+    ui.window(16, 24, 288, 178, { title: P.title, solid: true }); ui.text(`${this.at + 1} / ${HOWTO.length}`, 292, 29, { align: 2, color: COL.dim });
+    if (P.table) buttonTable(ui); else {
+      sc.setEnv(flatEnv(), true); g.gte.H = 280; Object.assign(sc.cam, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }); sc.cam.update();
+      P.art(G, this.t);
+      let y = 90; for (const s of P.text) { for (const l of ui.lines(s, 264)) { ui.rich(l, 28, y); y += 14; } y += 5; }
+    }
+    const turn = [['left', 'right'], 'Page'];
+    ui.prompts(this.done ? [turn, ['x', last ? 'Start fishing' : 'Next'], ...(last ? [] : [['start', 'Skip']])] : [turn, ['x', last ? 'Done' : 'Next'], ...(last ? [] : [['o', 'Close']])], 160, 210, 1, true);
   }
 }
 

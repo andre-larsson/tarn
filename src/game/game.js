@@ -17,7 +17,7 @@ import { MemoryCard } from './memcard.js';
 import { Sim, PAD } from './sim.js';
 import { Play } from './play.js';
 import { Cabin } from './cabin.js';
-import { Boot, Title, Story, Door, Logbook, Tackle, TrapPage, KeepPage, Bed, Pause, Trophy, Ending, Credits, INTRO_TEXT, pageOf, MapPage, Loading } from './screens.js';
+import { Boot, Title, Story, Door, Logbook, Tackle, TrapPage, KeepPage, Bed, Pause, Trophy, Ending, Credits, INTRO_TEXT, pageOf, MapPage, Loading, HowTo } from './screens.js';
 import { Feast, FeastPage } from './feast.js';
 import { StoryFilm } from './story.js';
 import * as W from './world.js';
@@ -59,7 +59,7 @@ export class Game {
   // The button that closed a page must not reach the lake as well.
   closeOverlay(all) { if (this.screen && this.screen.sim) this.screen.sim.prev = 0xffff; if (all) this.over = []; else this.over.pop(); if (!this.over.length) { this.snd.duckTo = 1; this.prev = -1; } if (this.screen) this.screen.force = true; this.fresh = true; }
 
-  newGame() { const sim = new Sim((this.seed * 7919 + this.t) | 0), First = this.assets.story ? StoryFilm : Story; this.go(new First(this, INTRO_TEXT, () => this.go(new Play(this, sim)))); }
+  newGame() { const sim = new Sim((this.seed * 7919 + this.t) | 0), First = this.assets.story ? StoryFilm : Story, play = () => this.go(new Play(this, sim)); this.go(new First(this, INTRO_TEXT, () => this.go(new HowTo(this, play)))); }
   startGame(save) { const sim = new Sim((this.seed * 7919 + this.t) | 0, save); this.sim = sim; this.go(new Cabin(this, sim)); }
   get theSim() { return this.screen.sim || null; }
   door(into) {

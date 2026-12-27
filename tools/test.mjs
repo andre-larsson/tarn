@@ -16,7 +16,7 @@ import { Play, HINTS, advice, goal, others, otherFish } from '../src/game/play.j
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
 import { Feast, FeastPage, feastPages, invitation } from '../src/game/feast.js';
-import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title, Loading, INTRO_TEXT } from '../src/game/screens.js';
+import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title, Loading, HowTo, HOWTO, INTRO_TEXT } from '../src/game/screens.js';
 import { Sim, REEL, BENCH, HOUR } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
@@ -152,8 +152,8 @@ await test('the story film: one button to the next part, one past it all, and th
   const start = (assets) => { const G = new Game({ assets: { cabin, ...assets }, store: memory() }); while (G.snd.loadNext()); G.go(new Title(G), true); G.newGame(); for (let i = 0; i < 40; i++) G.frame(0); return G; };
   for (const none of [undefined, null]) assert.equal(start({ story: none }).screen.constructor.name, 'Story');
   const G = start({ story }), F = G.screen, press = (b) => { G.frame(0); G.frame(b); }; assert.ok(F instanceof StoryFilm); for (const f of STOPS) { press(PAD.X); assert.equal(F.frame, f); } assert.equal(G.snd.song.name, 'cabin', 'the music of the part it lands in');
-  press(PAD.X); for (let i = 0; i < 60; i++) G.frame(0); assert.ok(G.screen instanceof Play); assert.equal(G.screen.sim.day, 1);
-  const H = start({ story }); H.frame(PAD.START); for (let i = 0; i < 60; i++) H.frame(0); assert.ok(H.screen instanceof Play); assert.ok(!H.snd.loops.drag?.to);
+  press(PAD.X); for (let i = 0; i < 60; i++) G.frame(0); assert.ok(G.screen instanceof HowTo); for (let i = 0; i < HOWTO.length; i++) press(PAD.X); for (let i = 0; i < 60; i++) G.frame(0); assert.ok(G.screen instanceof Play); assert.equal(G.screen.sim.day, 1);
+  const H = start({ story }); H.frame(PAD.START); for (let i = 0; i < 60; i++) H.frame(0); assert.ok(H.screen instanceof HowTo); H.frame(PAD.START); for (let i = 0; i < 60; i++) H.frame(0); assert.ok(H.screen instanceof Play); assert.ok(!H.snd.loops.drag?.to);
 });
 await test('the feast: a clip for every page, and the words fit the eel', () => {
   const s = new Sim(1), eel = { n: 1, kg: 1, cm: 82, day: 2, hour: 6 }, last = (served) => feastPages(s, served).at(-6)[1], seen = new Set(), used = new Set(), ui = new Game({ assets: { cabin }, store: memory() }).ui;
@@ -402,7 +402,7 @@ const player = (seed) => {
 group = 'game:start';
 await test('the game, start: power on, title, story, lake', async () => {
   const { G, until, press, is, report } = player(6);
-  until(is('Title')); until(() => G.screen.menu, press(PAD.START)); until(is('Story'), press(PAD.X)); until(is(Play), press(PAD.X)); assert.equal(G.screen.sim.entries, 0); report();
+  until(is('Title')); until(() => G.screen.menu, press(PAD.START)); until(is('Story'), press(PAD.X)); until(is('HowTo'), press(PAD.X)); until(is(Play), press(PAD.X)); assert.equal(G.screen.sim.entries, 0); report();
 });
 for (const id of FISH) {
   group = `game:${id}`;
@@ -465,10 +465,17 @@ await test('a new game asks before it replaces a save', () => {
   tap(PAD.DOWN); tap(PAD.X); assert.ok(t.sure, 'asks'); assert.equal(G.next, null); tap(PAD.X); assert.ok(!t.sure && !G.next, 'the first answer keeps the save');
   tap(PAD.DOWN); tap(PAD.X); tap(PAD.DOWN); tap(PAD.X); assert.equal(G.next && G.next.constructor.name, 'Story');
 });
+await test('how to play: from the title and from the pause menu, and back to where it was opened', () => {
+  const G = new Game({ assets: { cabin }, store: memory() }); while (G.snd.loadNext()); const t = new Title(G); G.go(t, true); t.open();
+  const tap = (b) => { G.frame(b); G.frame(0); }, top = () => G.over.at(-1), read = () => { const h = top(); assert.ok(h instanceof HowTo); tap(PAD.LEFT); assert.equal(h.at, 0, 'the first page is the first'); for (let i = 1; i < HOWTO.length; i++) { tap(i & 1 ? PAD.RIGHT : PAD.X); assert.equal(h.at, i); } tap(PAD.RIGHT); assert.equal(top(), h, 'right does not leave the last page'); assert.equal(h.at, HOWTO.length - 1); tap(PAD.X); };
+  for (let i = 0; i < 20; i++) G.frame(0); tap(PAD.DOWN); tap(PAD.X); read(); assert.equal(G.over.length, 0); assert.equal(G.screen, t); assert.ok(t.menu && !G.next, 'the title menu is still open');
+  G.go(new Play(G, new Sim(3)), true); for (let i = 0; i < 20; i++) G.frame(0); tap(PAD.START); const pause = top(); assert.ok(pause instanceof Pause); tap(PAD.DOWN); tap(PAD.DOWN); tap(PAD.DOWN); tap(PAD.X); read(); assert.equal(top(), pause, 'back in the pause menu');
+  tap(PAD.X); tap(PAD.CIR); assert.equal(top(), pause, 'closed from the first page');
+});
 await test('menus, every trick switched off, soft reset, 50 Hz', () => {
   const G = new Game({ assets: { cabin }, store: memory(), opts: { region: 'pal' } }); while (G.snd.loadNext());
   const sim = new Sim(3); sim.x = HOME - 28; sim.z = 0; G.go(new Play(G, sim), true); assert.equal(G.hz, 50);
-  for (const C of [Pause, Options, MapPage, Logbook, Tackle, Workshop, Controls]) { G.overlay(new C(G, C === Pause ? G.screen : sim)); for (let i = 0; i < 90; i++) G.frame(i % 6 < 2 ? [PAD.DOWN, PAD.RIGHT, PAD.UP][(i / 6 | 0) % 3] : 0); G.closeOverlay(true); G.frame(0); }
+  for (const C of [Pause, Options, MapPage, Logbook, Tackle, Workshop, Controls, HowTo]) { G.overlay(new C(G, C === Pause ? G.screen : sim)); for (let i = 0; i < 90; i++) G.frame(i % 6 < 2 ? [PAD.DOWN, PAD.RIGHT, PAD.UP][(i / 6 | 0) % 3] : 0); G.closeOverlay(true); G.frame(0); }
   for (const k of Object.keys(TRICKS)) { G.g.t[k] = false; for (let i = 0; i < 6; i++) G.frame(0); } for (const k of Object.keys(TRICKS)) G.g.t[k] = true;
   const w = new Workshop(G); G.overlay(w); for (const m of ['arm', 'vram']) { w.mode = m; for (let i = 0; i < 120; i++) G.frame(0); assert.ok(m === 'vram' ? G.gpu.disp.w === 640 : w.mode === 'watch' && w.n > 0); G.frame(PAD.CIR); G.frame(0); assert.equal(w.mode, 'menu'); }
   G.over = []; G.frame(PAD.L1 | PAD.L2 | PAD.R1 | PAD.R2 | PAD.START | PAD.SELECT); assert.equal(G.screen.constructor.name, 'Boot');

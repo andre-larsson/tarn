@@ -114,6 +114,7 @@ for (const p of SPOTS) add(`cabin, ${p.id}`, (G) => { const c = room(G, { hour: 
 add('cabin, talk', (G) => { const c = room(G); c.say('"I made two. She took the first in 1934. At Gropahålet, in the evening, deep and slow. Stop now and then. Good luck. You will need the good kind."'); c.msg.n = 1e4; });
 add('bed', (G) => { const c = room(G); G.frame(0); G.openBed(c); }, { n: 12 });
 add('pause, dark trees', (G) => { const [s, p] = lake(G, 'perch', { hour: 21, log: seven, red: true }); Object.assign(s, { x: -27.1, z: -47, yaw: 2048 }); p.place(); G.frame(0); G.frame(0); G.overlay(new S.Pause(G, p)); }, { n: 12 });
+for (let i = 0; i < S.HOWTO.length; i++) { add(`how to play ${i + 1}`, (G) => { lake(G); G.frame(0); const h = new S.HowTo(G); h.at = i; G.overlay(h); }, { n: 34 }); add(`how to play ${i + 1}, new game`, (G) => { const h = new S.HowTo(G, () => {}); h.at = i; set(G, h); }, { n: 52 }); }
 add('controls', (G) => { lake(G); G.frame(0); G.overlay(new S.Controls(G)); }, { n: 12 }); add('pause', (G) => { const [, p] = lake(G); G.frame(0); G.overlay(new S.Pause(G, p)); }, { n: 12 }); add('map', (G) => { const [m] = lake(G); G.frame(0); G.overlay(new S.MapPage(G, m, false)); }, { n: 12 });
 for (let i = 0; i < 8; i++) add(`options ${i}`, (G) => { lake(G); G.frame(0); const o = new S.Options(G); o.menu.at = i; G.overlay(o); }, { n: 12, opts: i === 2 ? { region: 'pal' } : {} });
 for (let i = 0; i < 15; i++) add(`workshop ${i}`, (G) => { lake(G); const o = new S.Workshop(G); o.menu.at = i; G.overlay(o); }, { n: 12 });

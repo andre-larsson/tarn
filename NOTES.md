@@ -26,6 +26,7 @@
 - **Tried and dropped in the story film:** Linda's hand turning the pages, which moved like a paddle. The line snaps without a sound of its own, because `snap` had been heard as a gunshot in the intro.
 - **What the feast costs:** 608 frames, 7.5 MB in `public/feast.js` (5.7 MB over the wire), fetched after the game has started; the stills were 680 KB in the script itself. At the data rate of the intro the faces were mush, so the clips get about 140 KB/s, half of what a double-speed drive reads. Without the file the feast is only words.
 - **The camera over the food** first swung to and fro in 2.4 s, much too fast. It showed only when frames were compared, not in stills. Now it takes 4 to 6 s.
+- **How to play** (asked for, 27 December; `HowTo` in `screens.js`): six pages, each with the gauge it talks about, from the title menu, the pause menu and after the story film. Provisional: "after the intro" was taken to mean the story film of a new game, not the intro at power-on, which would put the pages in front of the title every time. They come up on every new game, and Start skips them. The pause menu keeps **Controls**, for a quick look at a button.
 - **The map has a button of its own** (asked for): Select, or M. L2 and R2 are still free.
 - **The studio is called A403**, on request (first "Kallvatten", which was invented). The start and the title give the address and the real year, 2026, on request; the story is set in 1998. No real company's logo or boot screen is imitated.
 - **Tank controls by default**, with camera steering in Options.

@@ -10,6 +10,8 @@ Address: https://a403.space/tarn/
 
 ## Controls
 
+**How to play** in the title menu and the pause menu explains the game in six short pages. They also come up after the story film of a new game, where Start skips them.
+
 | Pad | Keys | On foot | Fishing |
 |---|---|---|---|
 | D-pad, stick | Arrows, WASD | Walk or row, and turn | Aim, lean the rod, up lowers it |
