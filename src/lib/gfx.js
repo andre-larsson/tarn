@@ -160,35 +160,30 @@ export class Gfx {
   // Black in it is colour 0, which a texture leaves out, so the screen has to be
   // cleared to black first: otherwise the picture before it shows through.
   snapshot() { this.gpu.copy(0, this.buf ? 240 : 0, 640, 0, 320, 240); }
-  drawSnapshot(color = 0x404040) {
+  drawSnapshot(color = 0x404040) { this.direct(240, 0, color); }
+  // Shows what lies in that corner, `h` rows of it, as a 15-bit texture. The movies of
+  // the feast are decoded to the same place, so text can be drawn over and under them.
+  direct(h, y, color) {
     for (const [page, x, w] of [[10, 0, 256], [14, 256, 64]]) {
       if (!this.room(5)) return;
       const R = this.ram, q = this.pp;
       let p = q + 1;
       R[p++] = 0xe1000000 | page | 2 << 7 | (this.t.dither ? 0x200 : 0);
-      R[p++] = (0x64000000 | color) >>> 0; R[p++] = x; R[p++] = 0; R[p++] = 240 << 16 | w;
+      R[p++] = (0x64000000 | color) >>> 0; R[p++] = y << 16 | x; R[p++] = 0; R[p++] = h << 16 | w;
       this.add(OT.SKY, 15, p - q - 1);
     }
   }
 
-  // A piece of such a background as a polygon, so that it can turn: four corners, top left, top right, bottom left, bottom right.
-  cutout(vx, clut, x, y, w, h, C, color, { z = 0, sec = OT.HUD } = {}) {
-    if (!this.room(9)) return;
-    const at = vx + (x >> 1), page = at >> 6, u = ((at - (page << 6)) << 1) + (x & 1), R = this.ram, q = this.pp, xy = (c) => ((c[0] & 0xffff) | c[1] << 16) >>> 0; let p = q + 1;
-    R[p++] = (0x2c000000 | color) >>> 0; R[p++] = xy(C[0]); R[p++] = (clut << 16 | y << 8 | u) >>> 0; R[p++] = xy(C[1]); R[p++] = ((page | 1 << 7) << 16 | y << 8 | (u + w)) >>> 0; R[p++] = xy(C[2]); R[p++] = (y + h) << 8 | u; R[p++] = xy(C[3]); R[p++] = (y + h) << 8 | (u + w);
-    this.add(sec, z, p - q - 1);
-  }
-
   // Part of an 8-bit background that was uploaded at VRAM column `vx`. A texture
   // page reaches 256 texels across, so wide pieces are split at the page edge.
-  backdrop(vx, clut, x, y, w, h, { color = 0x808080, sec = OT.SKY, z = 15, at: shift = 0 } = {}) {   // `at` moves it sideways on the screen
+  backdrop(vx, clut, x, y, w, h, { color = 0x808080, sec = OT.SKY, z = 15 } = {}) {
     while (w > 0) {
       const at = vx + (x >> 1), page = at >> 6, u = ((at - (page << 6)) << 1) + (x & 1), n = Math.min(w, 256 - u);
       if (!this.room(5)) return;
       const R = this.ram, q = this.pp;
       let p = q + 1;
       R[p++] = 0xe1000000 | page | 1 << 7 | (this.t.dither ? 0x200 : 0);
-      R[p++] = (0x64000000 | color) >>> 0; R[p++] = (y << 16 | ((x + shift) & 0xffff)) >>> 0; R[p++] = (clut << 16 | y << 8 | u) >>> 0; R[p++] = h << 16 | n;
+      R[p++] = (0x64000000 | color) >>> 0; R[p++] = (y << 16 | x) >>> 0; R[p++] = (clut << 16 | y << 8 | u) >>> 0; R[p++] = h << 16 | n;
       this.add(sec, z, p - q - 1);
       x += n; w -= n;
     }

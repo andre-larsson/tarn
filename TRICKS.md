@@ -74,7 +74,6 @@ Those marked **W** have a switch in the Graphics workshop.
 ### Using the screen as a texture
 
 - **Under water (W).** The finished frame is copied back over itself in strips, each shifted a little.
-- **The photograph that falls.** At the feast it is cut out of the still picture in video memory and drawn again as a polygon that can turn, over a patch of plain wall (`feast.js`).
 - **The pause menu.** The last frame is copied to the corner of video memory that holds the cabin's backgrounds indoors, and drawn as one dark picture. Black in a texture is colour 0, which means "transparent", so the screen is cleared to black first. Without that, the text from before the pause shows through in dark places.
 
 ### Figures
@@ -92,7 +91,9 @@ Those marked **W** have a switch in the Graphics workshop.
 - **Painted rooms.** Two still pictures with 256 colours each, path-traced offline (`tools/render/cabin.html`).
 - **Furniture in front of her.** Parts of the picture are drawn again over Linda, at the depth of the furniture (`cabin.js` `draw`).
 - **A living picture.** The fire and the window are 24 palette entries. The window follows the time of day.
-- **Stills that breathe.** The feast is five pictures, 352 pixels wide on a 320-pixel screen. The view drifts across them, and the light of the whole picture flickers a little, which costs three packets. The next picture is loaded beside the one on the screen.
+- **A movie with words under it.** The intro goes past the graphics chip in 24-bit colour, where nothing can be drawn over it. The clips of the feast are decoded in 15 bits to the corner of video memory that holds the rooms, and drawn as a texture, so the text and the fades are ordinary packets (`feast.js`, `short` in `mdec.js`, `direct` in `gfx.js`). The decoder sets the top bit of every pixel, or black would be transparent.
+- **Clips that never end.** The player reads at their own pace, so every clip ends in a loop whose last frame leads into its first. The room, the camera and the light are the same in the three clips where the photograph falls, so they join without a fade.
+- **Played backwards.** The movies have no frames that depend on others. Over the food the camera glides one way, and the way back is the same frames in reverse, for no data at all.
 - **Doors that load.** The next room is uploaded while the door swings open.
 - **Steering through a cut.** With camera steering, a held direction keeps its meaning when the camera changes.
 
@@ -110,6 +111,6 @@ Those marked **W** have a switch in the Graphics workshop.
 
 - The CPU's time is an estimate: a cost per polygon, vertex and packet, not an emulated processor.
 - Graphics time ignores memory page breaks and texture cache misses, which cost real games a lot.
-- The disc is not emulated. The movie's Huffman stage is replaced by the browser's own inflate.
+- The disc is not emulated: the clips of the feast lie in memory, 14 MB of it, where a console would have read them as they played. The movies' Huffman stage is replaced by the browser's own inflate.
 - Sound samples are synthesised in full quality and then packed, as a studio would have done.
 - The page can show the picture sharp, as composite video, or on a tube. That part is a modern shader, ported from `ps1-gfx`.

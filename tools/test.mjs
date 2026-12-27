@@ -14,7 +14,7 @@ import { MemoryCard } from '../src/game/memcard.js';
 import { Play, HINTS, advice, goal, others, otherFish } from '../src/game/play.js';
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
-import { FeastPage, feastPages, invitation, unpackFeast } from '../src/game/feast.js';
+import { Feast, FeastPage, feastPages, invitation } from '../src/game/feast.js';
 import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title, Loading } from '../src/game/screens.js';
 import { Sim, REEL, BENCH, HOUR } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
@@ -28,10 +28,10 @@ import { floats, ashore, hullDist, moored, REACH, DRY, FILLS, WARN, PLACES } fro
 import { HOME, HEART, offshore, TRAP, KEEP, BENCHES, RADIUS, CABIN, SOLIDS, NETDRY, inside, solidAt, depthAt, BEDMESH_U, LANDMESH, BRIDGES, ground, floorAt, onJetty, wet, wedge } from '../src/game/world.js';
 import { game, measure, PARTS } from './holes.mjs';
 import { run as sorting, VIEWS } from './sort.mjs';
-import { list, look, problems } from './ui.mjs';
+import { list, look, problems, feast } from './ui.mjs';
 
-const FISH = ['perch', 'roach', 'bream', 'tench', 'trout', 'pike', 'zander'];
-const GROUPS = ['quick', 'game:start', ...FISH.map((f) => `game:${f}`), 'game:end', 'game:eel', 'menus', 'sorting', ...[0, 1, 2, 3, 4, 5].map((k) => `screens:${k}`), ...PARTS.map((p) => `ground:${p}`)], ONLY = process.argv[2];
+const SCREENS = 9, FISH = ['perch', 'roach', 'bream', 'tench', 'trout', 'pike', 'zander'];
+const GROUPS = ['quick', 'game:start', ...FISH.map((f) => `game:${f}`), 'game:end', 'game:eel', 'menus', 'sorting', ...Array.from({ length: SCREENS }, (_, k) => `screens:${k}`), ...PARTS.map((p) => `ground:${p}`)], ONLY = process.argv[2];
 if (!ONLY) {
   let bad = 0, done = 0; const jobs = [...GROUPS].sort((a, b) => /game|ground|screens/.test(b) - /game|ground|screens/.test(a));
   await Promise.all(Array.from({ length: Math.max(2, availableParallelism() - 2) }, async () => {
@@ -47,7 +47,7 @@ if (!ONLY) {
 let group = 'quick';
 const test = async (name, fn) => { if (group !== ONLY) return; const t = performance.now(); await fn(); console.log(`ok  ${name}  (${(performance.now() - t).toFixed(0)} ms)`); };
 const memory = () => { const m = new Map(); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
-const cabin = await unpackCabin(), feast = await unpackFeast();
+const cabin = await unpackCabin();
 
 await test('GTE: sine table, whole-pixel output, near limit', () => {
   assert.equal(rsin(1024), 4096); assert.equal(rcos(2048), -4096);
@@ -128,12 +128,21 @@ await test('the map: Select or M, on foot, afloat and indoors, and the same butt
   Object.assign(s, { mode: 'water', lx: s.x + 9, lz: s.z, ly: 1, timer: 1, fish: [], twitchT: 9, stillT: 0, sinceMove: 9 }); press(PAD.SELECT); assert.ok(open()); press(PAD.CIR); assert.equal(s.mode, 'water', 'the lure is still out');
   s.aboard = false; s.mode = 'walk'; G.go(new Cabin(G, s), true); G.fadeK = 0; G.fadeTo = 0; for (let i = 0; i < 400 && G.screen.msg; i++) G.frame(i % 6 < 3 ? PAD.X : 0); press(PAD.SELECT); assert.ok(open(), 'indoors'); press(PAD.START); assert.equal(G.over.length, 0);
 });
-await test('the feast: a picture for every page, and the words fit the eel', () => {
-  const s = new Sim(1), eel = { n: 1, kg: 1, cm: 82, day: 2, hour: 6 }, last = (served) => feastPages(s, served).at(-6)[1], seen = new Set();
-  for (const [e, served] of [[null, 0], [{ ...eel, box: 1, free: 0 }, 0], [{ ...eel, box: 0, free: 1 }, 0], [{ ...eel, box: 1, free: 0 }, 1], [{ ...eel, box: 4, free: 0 }, 4]]) { s.eel = e; seen.add(last(served)); assert.equal(invitation(s).length, 3); for (const [pic, text] of feastPages(s, served)) { assert.ok(feast[pic], pic); assert.equal(feast[pic].px.length, 176 * 240); assert.equal(feast[pic].pal.length, 256); assert.ok(feast[pic].pal.every((c) => c > 0)); assert.ok(text.length < 170, text); } }
-  assert.equal(seen.size, 5, 'five different endings');
+await test('the feast: a clip for every page, and the words fit the eel', () => {
+  const s = new Sim(1), eel = { n: 1, kg: 1, cm: 82, day: 2, hour: 6 }, last = (served) => feastPages(s, served).at(-6)[1], seen = new Set(), used = new Set(), ui = new Game({ assets: { cabin }, store: memory() }).ui;
+  for (const [e, served] of [[null, 0], [{ ...eel, box: 1, free: 0 }, 0], [{ ...eel, box: 0, free: 1 }, 0], [{ ...eel, box: 1, free: 0 }, 1], [{ ...eel, box: 4, free: 0 }, 4]]) { s.eel = e; seen.add(last(served)); assert.equal(invitation(s).length, 3); for (const [pic, text] of feastPages(s, served)) { assert.ok(feast.clips[pic], pic); used.add(pic); assert.ok(ui.wrap(text, 264).length <= 3, text); } }
+  assert.equal(seen.size, 5, 'five different endings'); assert.deepEqual([...used].sort(), Object.keys(feast.clips).sort(), 'no clip on the disc that nobody sees');
+  for (const [k, c] of Object.entries(feast.clips)) { assert.ok(c.from < c.frames && c.at.length === c.frames + 1 && c.at[c.frames] === c.codes.length, k); for (let i = 0; i < c.frames; i++) { let blocks = 0; for (let j = c.at[i]; j < c.at[i + 1]; j++) if (c.codes[j] === 0xfe00) blocks++; assert.equal(blocks, 20 * 11 * 6, `${k}, frame ${i}`); } }
   const p1 = (n) => feastPages(s, n); for (const n of [1, 2, 6]) { const all = feastPages(s, n).map((p) => p[1]).join(' '), at = (w) => all.search(w); assert.ok(at(/Smoked/) > 0 && at(/Smoked/) < at(/soup/i), 'smoked first, soup last'); assert.ok(p1(n)[p1(n).findIndex((q) => /malört/.test(q[1]))][0] === 'bottles', 'his bottle is seen full first'); assert.ok(at(/Fried/) > 0 && at(/Halmad/) > 0); }
-  for (const n of [0, 2]) { const p = feastPages(s, n), i = p.findIndex((q) => q[2] === 'fall'); assert.equal(p[i - 1][0], 'table', 'the photograph falls out of this picture'); assert.deepEqual(p.slice(i).map((q) => q[0]), ['look', 'empty', 'bottle', 'empty', 'table']); }
+  for (const n of [0, 2]) { const p = feastPages(s, n), i = p.findIndex((q) => q[2] === 'fall'); assert.equal(p[i - 1][0], 'quiet', 'the photograph falls in the same room, seen from the same place'); assert.deepEqual(p.slice(i).map((q) => q[0]), ['look', 'turn', 'bottle', 'skal', 'play']); }
+});
+await test('the feast: clips that loop, and clips that run to and fro', () => {
+  const G = new Game({ assets: { cabin, feast }, store: memory() }), F = new Feast(G, new Sim(3), 0, () => {}), run = (n, k) => { F.show(n); return Array.from({ length: k }, () => { const d = F.due; F.f += 2; return d; }); };
+  for (const [n, c] of Object.entries(feast.clips)) { const k = run(n, c.frames * 4); assert.ok(k.every((v) => v >= 0 && v < c.frames), n); assert.deepEqual(k.slice(0, c.frames), [...Array(c.frames).keys()], n); if (c.from < 0) { assert.ok(k.every((v, i) => !i || Math.abs(v - k[i - 1]) === 1), `${n} never jumps`); assert.equal(k[2 * c.frames - 2], 0); } else assert.equal(k[c.frames], c.from, n); }
+});
+await test('the feast: waits for its file, and goes on without it', () => {
+  const G = new Game({ assets: { cabin }, store: memory() }), s = new Sim(3); while (G.snd.loadNext()); let over = 0; const F = new Feast(G, s, 0, () => { over++; }); G.go(F, true); for (let i = 0; i < 90; i++) G.frame(i % 8 < 2 ? PAD.X : 0); assert.ok(F.t === 0 && F.wait > 80 && F.n === 0, 'loading');
+  G.assets.feast = null; for (let i = 0; i < 200; i++) G.frame(0); assert.ok(F.n > 40, 'the words alone'); for (let i = 0; i < 9000 && !over; i++) G.frame(i % 8 < 2 ? PAD.X : 0); assert.equal(over, 1, 'to the end');
 });
 await test('biting: green fills quickly, nearly right fills slowly, a short mistake is forgiven, and there is time to strike', () => {
   const at = (id, lure, v, deep, secs = 1, i = 0.5) => { const s = new Sim(2); Bot.stand(s, id); s.catches = 1; s.lure = ['spinner', 'spoon', 'plug', 'jig', 'worm', 'red'].indexOf(lure); s.mode = 'water'; s.timer = 1; s.spawnIn = 1e9; const a = s.yaw * Math.PI / 2048; s.lx = s.x + Math.sin(a) * 14; s.lz = s.z + Math.cos(a) * 14; const f = s.makeFish(byId[id], s.lx + 1, s.lz, 3); s.fish = [f]; f.st = 'follow'; f.i = i; s.moveLure = () => { s.lv = s.pace = v; s.stillT = 0; s.sinceMove = 9; s.ly = deep * depthAt(s.lx, s.lz); return 14; }; for (let t = 0; t < 30 * secs && f.st === 'follow'; t++) s._water({ pad: 0, down: 0, x: 0, y: 0, has: () => false, hit: () => false }); return f; };
@@ -385,9 +394,12 @@ await test('the game, end: seven pages, red spoon, Old Berta, credits', async ()
   until(() => !G.screen.msg, press(PAD.X)); const table = SPOTS.find((q) => q.id === 'feast'), sit = () => { Object.assign(G.screen, { x: table.x, z: table.z }); until(() => G.over[0] instanceof FeastPage, press(PAD.CIR)); };
   sit(); until(() => !G.over.length, press(PAD.CIR)); assert.ok(is(Cabin)() && !sim.flags.feast, 'not yet'); for (let i = 0; i < 9; i++) step(0);
   sit(); until(is('Feast'), press(PAD.X)); assert.equal(sim.flags.feast, 'fish');
-  // The picture and its colours arrive whole, and stay whole until the next one.
-  const whole = () => { const F = G.screen, p = feast[F.pic], V = G.gpu.vram; assert.ok(p.pal.every((c, i) => V[(240 + F.slot) * 1024 + 640 + i] === c), `colours of ${F.pic}`); for (let y = 0; y < 240; y += 7) for (let x = 0; x < 176; x += 5) assert.equal(V[y * 1024 + 640 + F.slot * 176 + x], p.px[y * 176 + x], `${F.pic} at ${x},${y}`); };
-  for (let i = 0; i < 90; i++) step(0); whole(); assert.equal(G.snd.song.name, 'feast'); until(() => G.screen.pic === 'food' && G.screen.k === 1, press(PAD.X)); for (let i = 0; i < 40; i++) step(0); whole(); until(() => G.screen.fall > 60, press(PAD.X)); assert.equal(G.screen.pic, 'table'); assert.equal(G.snd.song, null, 'the music stops'); until(() => G.screen.pic === 'look' && G.screen.k === 1, () => 0); whole(); until(() => G.screen.pic === 'empty' && G.screen.k === 1, press(PAD.X)); whole(); assert.equal(G.snd.song, null, 'nobody plays'); until(is('Credits'), press(PAD.X), 9000); for (let i = 0; i < 9; i++) step(0); assert.equal(G.snd.song.name, 'credits'); until(is('Title'), () => 0, 9000);
+  // The frame that is due arrives whole in video memory, 15 of them a second, and the loop never runs past its end.
+  const md = new MDEC(), whole = () => { const F = G.screen, c = feast.clips[F.pic], V = G.gpu.vram; assert.equal(F.on, F.due, 'the frame that is due'); md.short(c.codes.subarray(c.at[F.on], c.at[F.on + 1]), 320, 176, (x, px) => { for (let y = 0; y < 176; y += 7) for (let i = 0; i < 16; i += 3) assert.equal(V[y * 1024 + 640 + x + i], px[y * 16 + i], `${F.pic} ${F.on} at ${x + i},${y}`); }); };
+  const to = (pic) => { until(() => G.screen.pic === pic && G.screen.k === 1, press(PAD.X)); for (let i = 0; i < 3; i++) step(0); whole(); };
+  for (let i = 0; i < 90; i++) step(0); whole(); assert.equal(G.snd.song.name, 'feast'); for (const pic of ['food', 'sill', 'nils', 'gosta', 'bottles', 'quiet']) to(pic);
+  until(() => G.screen.pic === 'look', press(PAD.X)); assert.equal(G.screen.k, 1, 'a cut, not a fade'); assert.equal(G.snd.song, null, 'the music stops'); for (let i = 0; i < 40; i++) step(press(PAD.X)(i)); assert.equal(G.screen.n, 0, 'nobody can skip the fall'); until(() => G.screen.n > 0); const { from, frames } = feast.clips.look; for (let i = 0; i < 120; i++) { step(0); assert.ok(G.screen.on >= from - 1 && G.screen.on < frames, 'they keep looking'); } whole();
+  for (const pic of ['turn', 'bottle', 'skal']) { to(pic); assert.equal(G.snd.song, null, 'nobody plays'); } to('play'); assert.equal(G.snd.song.name, 'feast'); until(is('Credits'), press(PAD.X), 9000); for (let i = 0; i < 9; i++) step(0); assert.equal(G.snd.song.name, 'credits'); until(is('Title'), () => 0, 9000);
   assert.equal(new MemoryCard(store).check(), 'ok'); assert.equal(G.card.read().flags.feast, 'fish');
   // Again from the save, now with an eel in the box.
   const day = G.card.read().day; G.startGame({ ...G.card.read(), eel: { n: 1, kg: 1, cm: 82, day: 2, hour: 6, box: 1, free: 0 } }); until(() => is(Cabin)() && !G.next && G.fadeK === 0); assert.ok(!G.screen.msg || !/Ålagille/.test(G.screen.msg.pages.join()), 'invited only once'); until(() => !G.screen.msg, (i) => (G.screen.msg ? press(PAD.X)(i) : 0));
@@ -448,10 +460,10 @@ group = 'sorting';
 for (const [part, most] of [['Linda, every pose', 2], ['the cabin, walking round it', 0.2], ['close to every object', 0.25], ['walking on the jetty and in the yard', 0.1], ['in the boat', 0.8]]) await test(`painted in the right order: ${part}`, async () => {
   assert.ok(VIEWS[part]); const r = await sorting(part), k = r.bad / r.all * 100; assert.ok(k < most, `${k.toFixed(2)}% wrong: ${[...r.sum].sort((a, b) => b[1] - a[1]).slice(0, 3)}`);
 });
-for (let k = 0; k < 6; k++) {
+for (let k = 0; k < SCREENS; k++) {
   group = `screens:${k}`;
   await test(`screens, part ${k + 1}: text inside the television margin, readable, not overlapping`, () => {
-    const mine = list.filter((q) => !q.mode && !/^(boot|credits|timing)/.test(q.name)).filter((_, i) => i % 6 === k); assert.ok(mine.length > 10);
+    const mine = list.filter((q) => !q.mode && !/^(boot|credits|timing)/.test(q.name)).filter((_, i) => i % SCREENS === k); assert.ok(mine.length > 10);
     for (const st of mine) for (const p of problems(st, look(st))) assert.ok(/^contrast/.test(p) && Number(p.slice(8, 13)) >= 3, p);
   });
 }

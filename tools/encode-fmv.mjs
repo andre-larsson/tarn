@@ -1,41 +1,63 @@
-// Encodes the rendered frames for the emulated MDEC and writes public/intro.js.
-// On a disc the codes would also be Huffman-packed; here the browser's own
-// inflate does that job. Usage: node tools/encode-fmv.mjs [codes per frame]
+// Encodes rendered frames for the emulated MDEC. On a disc the codes would also
+// be Huffman-packed; here the browser's own inflate does that job.
+// Usage: node tools/encode-fmv.mjs [intro|feast] [codes per frame]
+//   intro  assets-src/render/fmv/*.rgb    -> public/intro.js
+//   feast  assets-src/render/feast/*.rgb  -> public/feast.js, a packed piece per clip
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { fork } from 'node:child_process';
 import { deflateRawSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import { ZIG, IQ, MDEC } from '../src/hw/mdec.js';
 import { Sheet } from './png.mjs';
-const W = 320, H = 176, dir = 'assets-src/render/fmv/', budget = +(process.argv[2] || 5200);
-const files = readdirSync(dir).filter((f) => f.endsWith('.rgb')).sort();
+const W = 320, H = 176, SIZE = W * H * 3, what = process.argv[2] || 'intro';
+// The intro is mostly water and gets by on little. Faces need more: this is about half of what a double-speed drive could read.
+const budget = +(process.argv[3] || (what === 'intro' ? 5200 : 12500)), finest = what === 'intro' ? 1 : 6;
 const C = Array.from({ length: 8 }, (_, u) => Array.from({ length: 8 }, (_, x) => (u ? 1 : Math.SQRT1_2) * Math.cos(((2 * x + 1) * u * Math.PI) / 16) / 2));
 const dct = (b) => { const t = new Float64Array(64), o = new Float64Array(64); for (let y = 0; y < 8; y++) for (let u = 0; u < 8; u++) { let s = 0; for (let x = 0; x < 8; x++) s += b[y * 8 + x] * C[u][x]; t[y * 8 + u] = s; } for (let u = 0; u < 8; u++) for (let v = 0; v < 8; v++) { let s = 0; for (let y = 0; y < 8; y++) s += t[y * 8 + u] * C[v][y]; o[v * 8 + u] = s; } return o; };
-const all = [], sizes = []; let qsum = 0, qmax = 0;
-for (const f of files) {
-  const px = readFileSync(dir + f), blocks = [];
-  for (let mx = 0; mx < W; mx += 16) for (let my = 0; my < H; my += 16) {
-    const Y = [0, 1, 2, 3].map(() => new Float64Array(64)), cr = new Float64Array(64), cb = new Float64Array(64);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-      const i = ((my + y) * W + mx + x) * 3, r = px[i], g = px[i + 1], b = px[i + 2], l = .299 * r + .587 * g + .114 * b, c = (y >> 1) * 8 + (x >> 1);
-      Y[(y >> 3) * 2 + (x >> 3)][(y & 7) * 8 + (x & 7)] = l - 128; cr[c] += (r - l) * .713 / 4; cb[c] += (b - l) * .564 / 4;
+function encode(frames) {
+  const all = [], sizes = []; let qsum = 0, worst = 0;
+  for (const px of frames) {
+    const blocks = [];
+    for (let mx = 0; mx < W; mx += 16) for (let my = 0; my < H; my += 16) {
+      const Y = [0, 1, 2, 3].map(() => new Float64Array(64)), cr = new Float64Array(64), cb = new Float64Array(64);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const i = ((my + y) * W + mx + x) * 3, r = px[i], g = px[i + 1], b = px[i + 2], l = .299 * r + .587 * g + .114 * b, c = (y >> 1) * 8 + (x >> 1);
+        Y[(y >> 3) * 2 + (x >> 3)][(y & 7) * 8 + (x & 7)] = l - 128; cr[c] += (r - l) * .713 / 4; cb[c] += (b - l) * .564 / 4;
+      }
+      blocks.push(...[cr, cb, ...Y].map(dct));
     }
-    blocks.push(...[cr, cb, ...Y].map(dct));
-  }
-  let codes, q = 1;
-  for (; q < 40; q++) {                          // coarser until the frame fits the disc's data rate
-    codes = [];
-    for (const b of blocks) {
-      codes.push((q << 10) | (Math.max(-512, Math.min(511, Math.round(b[0] / IQ[0]))) & 1023));
-      let run = 0;
-      for (let k = 1; k < 64; k++) { const v = Math.trunc(b[ZIG[k]] * 8 / (IQ[k] * q) + Math.sign(b[ZIG[k]]) * .36); if (!v) { run++; continue; } codes.push((run << 10) | (Math.max(-512, Math.min(511, v)) & 1023)); run = 0; }
-      codes.push(0xfe00);
+    let codes, q = finest;
+    for (; q < 40; q++) {                          // coarser until the frame fits the disc's data rate
+      codes = [];
+      for (const b of blocks) {
+        codes.push((q << 10) | (Math.max(-512, Math.min(511, Math.round(b[0] / IQ[0]))) & 1023));
+        let run = 0;
+        for (let k = 1; k < 64; k++) { const v = Math.trunc(b[ZIG[k]] * 8 / (IQ[k] * q) + Math.sign(b[ZIG[k]]) * .36); if (!v) { run++; continue; } codes.push((run << 10) | (Math.max(-512, Math.min(511, v)) & 1023)); run = 0; }
+        codes.push(0xfe00);
+      }
+      if (codes.length <= budget + 440) break;
     }
-    if (codes.length <= budget + 440) break;
+    qsum += q; worst = Math.max(worst, q); sizes.push(codes.length); for (const v of codes) all.push(v);
   }
-  qsum += q; qmax = Math.max(qmax, q); sizes.push(codes.length); all.push(...codes);
+  const u16 = Uint16Array.from(all), z = deflateRawSync(Buffer.from(u16.buffer), { level: 9 });
+  console.log(`${frames.length} frames, ${(u16.byteLength / 1024) | 0} KB of codes, ${(z.length / 1024) | 0} KB packed, ${(z.length / frames.length / 1024 * 15).toFixed(0)} KB/s, mean q ${(qsum / frames.length).toFixed(1)}, worst ${worst}`);
+  return { u16, sizes, data: z.toString('base64') };
 }
-const u16 = Uint16Array.from(all), z = deflateRawSync(Buffer.from(u16.buffer), { level: 9 });
-writeFileSync('public/intro.js', `// Generated by tools/encode-fmv.mjs. The intro movie, as MDEC codes.\nwindow.TARN_INTRO={w:${W},h:${H},fps:15,frames:${files.length},sizes:[${sizes}],data:"${z.toString('base64')}"};\n`);
-console.log(`${files.length} frames, ${(u16.byteLength / 1024) | 0} KB of codes, ${(z.length / 1024) | 0} KB packed, ${(z.length / files.length / 1024 * 15).toFixed(0)} KB/s, mean q ${(qsum / files.length).toFixed(1)}, worst ${qmax}`);
-const sheet = new Sheet(3, 3, W, H), md = new MDEC(); let at = 0; const pick = [30, 62, 70, 85, 100, 140, 155, 165, 188];
-sizes.forEach((n, k) => { if (pick.includes(k)) { const o = new Uint8Array(W * H * 4); md.decode(u16.subarray(at, at + n), W, H, (x, b) => { for (let y = 0; y < H; y++) for (let i = 0; i < 16; i++) { const d = (y * W + x + i) * 4; o[d] = b[y * 48 + i * 3]; o[d + 1] = b[y * 48 + i * 3 + 1]; o[d + 2] = b[y * 48 + i * 3 + 2]; } }); sheet.add(o); } at += n; });
-sheet.save('assets-src/preview/intro.png');
+// Decodes the frames in `pick` again, for the preview.
+const preview = (sheet, { u16, sizes }, pick) => { const md = new MDEC(); let at = 0; sizes.forEach((n, k) => { if (pick.includes(k)) { const o = new Uint8Array(W * H * 4); md.decode(u16.subarray(at, at + n), W, H, (x, b) => { for (let y = 0; y < H; y++) for (let i = 0; i < 16; i++) { const d = (y * W + x + i) * 4; o[d] = b[y * 48 + i * 3]; o[d + 1] = b[y * 48 + i * 3 + 1]; o[d + 2] = b[y * 48 + i * 3 + 2]; } }); sheet.add(o); } at += n; }); };
+if (what === 'intro') {
+  const dir = 'assets-src/render/fmv/', r = encode(readdirSync(dir).filter((f) => f.endsWith('.rgb')).sort().map((f) => readFileSync(dir + f)));
+  writeFileSync('public/intro.js', `// Generated by tools/encode-fmv.mjs. The intro movie, as MDEC codes.\nwindow.TARN_INTRO={w:${W},h:${H},fps:15,frames:${r.sizes.length},sizes:[${r.sizes}],data:"${r.data}"};\n`);
+  const sheet = new Sheet(3, 3, W, H); preview(sheet, r, [30, 62, 70, 85, 100, 140, 155, 165, 188]); sheet.save('assets-src/preview/intro.png');
+} else {
+  const dir = 'assets-src/render/feast/', clip = process.argv[4], split = (n) => { const b = readFileSync(`${dir}${n}.rgb`); return Array.from({ length: b.length / SIZE }, (_, k) => b.subarray(k * SIZE, k * SIZE + SIZE)); };
+  if (clip) process.send(encode(split(clip)), () => process.exit(0));
+  else {                                           // every clip in a process of its own
+    // [the frame where the loop at its end begins (-1: played to and fro), the frame for the preview]
+    const CLIPS = { table: [0, 22], tableEel: [0, 22], food: [-1, 12], sill: [-1, 22], nils: [0, 4], gosta: [0, 10], eel: [-1, 14], eels: [-1, 18], bottles: [-1, 12], quiet: [0, 0], look: [54, 30], turn: [24, 40], bottle: [-1, 12], skal: [30, 45], play: [0, 9] }, got = {}, todo = Object.keys(CLIPS);
+    await Promise.all(Array.from({ length: 8 }, async () => { while (todo.length) { const n = todo.shift(); got[n] = await new Promise((ok, no) => { const c = fork(fileURLToPath(import.meta.url), ['feast', String(budget), n], { silent: true, serialization: 'advanced' }); let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; }); let r; c.on('message', (m) => { r = m; }); c.on('close', () => { console.log(n.padEnd(9), out.trim()); if (r) ok(r); else no(new Error(n)); }); }); } }));
+    const sheet = new Sheet(3, 5, W, H), parts = Object.entries(CLIPS).map(([n, [from, k]]) => { preview(sheet, got[n], [k]); return `${n}:{from:${from},sizes:[${got[n].sizes}],data:"${got[n].data}"}`; });
+    writeFileSync('public/feast.js', `// Generated by tools/encode-fmv.mjs. The clips of the feast, as MDEC codes.\nwindow.TARN_FEAST={w:${W},h:${H},fps:15,clips:{${parts.join(',\n')}}};\n`); sheet.save('assets-src/preview/feast.png');
+    console.log(`${(readFileSync('public/feast.js').length / 1048576).toFixed(1)} MB in public/feast.js`);
+  }
+}

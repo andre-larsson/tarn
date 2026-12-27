@@ -1,20 +1,21 @@
-// The ålagille: the eel feast that ends the game. Still pictures, a waltz, and what
+// The ålagille: the eel feast that ends the game. Short clips, a waltz, and what
 // was said. What is on the table depends on the eel.
-import { rsin, rcos } from '../hw/gte.js';
+import { MDEC } from '../hw/mdec.js';
 import { b64 } from '../lib/tex.js';
-import { OT, rgb } from '../lib/gfx.js';
-import { FEAST_ART } from '../data/feast.js';
+import { rgb } from '../lib/gfx.js';
 import { PAD } from './sim.js';
 import { Menu, COL } from './ui.js';
 
-// Unpacks the pictures, like those of the house.
-export async function unpackFeast() {
+// Unpacks the clips from the file the page hands over (public/feast.js). `from` is where the loop
+// at the end of a clip begins: what comes before it is seen once.
+// With -1 the clip runs to its end and backwards again: every frame is whole, so they can be decoded in any order.
+export async function unpackFeast({ w, h, clips }) {
   const out = {};
-  for (const [k, p] of Object.entries(FEAST_ART.pics)) {
-    const s = new Blob([b64(p.px)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    out[k] = { pal: p.pal, px: new Uint16Array(await new Response(s).arrayBuffer()) };
-  }
-  return out;
+  await Promise.all(Object.entries(clips).map(async ([k, c]) => {
+    const s = new Blob([b64(c.data)]).stream().pipeThrough(new DecompressionStream('deflate-raw')), at = [0]; for (const n of c.sizes) at.push(at[at.length - 1] + n);
+    out[k] = { from: c.from, frames: c.sizes.length, at, codes: new Uint16Array(await new Response(s).arrayBuffer()) };
+  }));
+  return { w, h, clips: out };
 }
 
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'], num = (n) => NUM[n] || String(n), Num = (n) => num(n).replace(/^./, (c) => c.toUpperCase());
@@ -26,39 +27,44 @@ export function invitation(sim) {
     n === 1 ? 'There is an eel in the keep box. One.' : n ? `There are ${num(n)} eels in the keep box.` : e ? 'I let the eel go. They will have to do without, or I set the trap again.' : 'There is no hurry. If I want eel on the table, the trap still hangs at Gropahålet.'];
 }
 
-// [picture, text, what happens first]. `n` is how many eels are served. An ålagille has at least four dishes
+// [clip, text, what happens first]. Three lines of text fit under the picture. `n` is how many eels are served. An ålagille has at least four dishes
 // of eel, begins with smoked and ends with soup. The rest of the food was brought, and everybody has a reason for theirs.
 export function feastPages(sim, n) {
-  const e = sim.eel, guests = 'Saturday evening. Inga brought the chairs. Nils brought his accordion, and his cousin Gösta from Stockholm. Britt came straight from her fish stall in Åhus.';
+  const e = sim.eel, first = n ? 'tableEel' : 'table';
   const sill = [
     ['food', `${n ? 'Then came the sill. ' : ''}Britt sells it from the barrel, and everybody has a way with it that the others are wrong about.`],
-    ['food', 'In mustard: Inga, from her mother, who only wrote "some sugar". In cream: Britt. In onion: Nils, who cries every year. In tomato: Gösta. Nobody has asked him why.'],
-    ['food', 'The fried sill was Nils as well. He fries it outdoors, since the year with the curtains. What is left over goes in vinegar, and is better on Sunday.'],
-    ['food', 'Gösta said strömming. It is the same fish, but north of Kalmar it changes its name. That took an hour.'],
+    ['sill', 'In mustard: Inga, from her mother, who only wrote "some sugar". In cream: Britt.'],
+    ['sill', 'In onion: Nils, who cries every year. In tomato: Gösta. Nobody has asked him why.'],
+    ['nils', 'The fried sill was Nils as well. He fries it outdoors, since the year with the curtains.'],
+    ['nils', 'What is left over goes in vinegar, and is better on Sunday.'],
+    ['gosta', 'Gösta said strömming. It is the same fish, but north of Kalmar it changes its name. That took an hour.'],
     ['food', `Britt had smoked the flounder herself. I had let ${n ? 'all the other fish' : 'all my fish'} go again, every single one, so I brought the potatoes.`],
   ];
   const eel = n === 1 ? [
     ['tableEel', 'A proper ålagille has at least four dishes of eel. We had one eel. Inga took it back to the kitchen and cut it in four.'],
-    ['eel', 'Smoked, to begin with. Fried, with lemon and creamed potatoes. Halmad, which is grilled over wet straw. And the last piece went into the soup.'],
+    ['eel', 'Smoked, to begin with. Fried, with lemon and creamed potatoes. Halmad, which is grilled over wet straw.'],
+    ['eel', 'And the last piece went into the soup.'],
     ['eel', 'The soup comes last, said Inga, or it is only dinner. It was the best thing I have eaten. Nobody asked if there was more.'],
   ] : [
     ['tableEel', `A proper ålagille has at least four dishes of eel. I had ${num(n)} eels. Inga counted them, rolled up her sleeves, and made six.`],
-    ['eels', 'Smoked, to begin with. Boiled, in mustard sauce. Halmad, grilled over wet straw. Luad, with its skin on, over alder. Fried, with lemon and creamed potatoes.'],
+    ['eels', 'Smoked, to begin with. Boiled, in mustard sauce. Halmad, grilled over wet straw.'],
+    ['eels', 'Luad, with its skin on, over alder. Fried, with lemon and creamed potatoes.'],
     ['eels', 'And last the soup, or it is only dinner, said Inga. Hers has carrots, potatoes, parsley, and something she would not tell Britt.'],
   ];
   const last = n ? `"He took forty in 1961," said Inga. "And now ${num(n)}," said Nils. We looked at our plates for a while.`
     : e && e.box > 0 ? `I told them about the ${e.box === 1 ? 'eel' : 'eels'} in the box by the jetty. "Let ${e.box === 1 ? 'it' : 'them'} wait," said Inga. "Or let ${e.box === 1 ? 'it' : 'them'} go."`
       : e ? '"And your eel?" said Inga. I pointed at the dark window. "Good," she said. "Then one of them gets there."'
         : '"No eel this year," said Nils. Inga raised her glass to the window. "To the ones that got past us."';
-  return [[n ? 'tableEel' : 'table', guests], ...(n ? eel : []), ...sill,
-    ['table', 'The bottles had no labels. Inga poured, and told you the name when you got one. Johannesört. Fläder. Kummin. The clear one was just potatoes.'],
+  return [[first, 'Saturday evening. Inga brought the chairs. Nils brought his accordion, and his cousin Gösta from Stockholm.'], [first, 'Britt came straight from her fish stall in Åhus.'], ...(n ? eel : []), ...sill,
+    ['table', 'The bottles had no labels. Inga poured, and told you the name when you got one.'],
+    ['bottles', 'Johannesört. Fläder. Kummin. The clear one was just potatoes.'],
     ['bottles', 'The green one is malört, she said. Wormwood. "Your grandfather\'s favourite. Nobody else can drink it." She left it standing, with the cork in.'],
-    ['table', last],
+    ['quiet', last],
     ['look', 'Nobody had been near it. The nail was still in the wall, and the string was whole. We all looked at the place where he had been.', 'fall'],
-    ['empty', 'Then we turned round again.'],
+    ['turn', 'Then we turned round again.', 'cut'],
     ['bottle', 'The green bottle was empty. The cork was still in it.'],
-    ['empty', 'It was quiet for a long time. Then Inga raised her glass to the wall. "Skål, then," she said. "You old rascal."'],
-    ['table', 'We hung him up again, and Nils played. Outside it was dark, and out past Gropahålet they were on their way to the Sargasso Sea.']];
+    ['skal', 'It was quiet for a long time. Then Inga raised her glass to the wall. "Skål, then," she said. "You old rascal."'],
+    ['play', 'We hung him up again, and Nils played. Outside it was dark, and out past Gropahålet they were on their way to the Sargasso Sea.']];
 }
 
 // The question before it: with the eel, or without.
@@ -72,54 +78,46 @@ export class FeastPage {
   draw() { const ui = this.game.ui, h = 62 + this.menu.list.length * 16; ui.window(48, 60, 224, h, { title: 'Lay the table', solid: true }); ui.text(this.line, 62, 80, { color: COL.dim }); this.menu.draw(ui, 62, 104, 196); }
 }
 
-const W = 352, PAN = W - 320, LOOK = 60;
-// The photograph on the wall, in the picture of the table: x, y, width, height. It hangs crooked, thinks about it, and falls.
-const PHOTO = [201, 6, 35, 47], CROOKED = 34, DROPS = 78, LANDS = 84, DARK = 102;            // it is dark before it would pass in front of anybody
+const LOOK = 60, TOP = 6, VX = 640;             // the clip alone, before the words; where it stands on the screen and in video memory
+// The photograph, in frames of the game: the nail gives, the string slips, it hits the floor, and four chairs turn.
+const FALL = { 14: ['creak', { vol: 0.6, pitch: 0.7 }], 36: ['snap', { vol: 0.35, pitch: 0.7 }], 50: ['thud', { vol: 1 }], 51: ['wood', { vol: 0.8, pitch: 0.6 }], 52: ['shutter', { vol: 0.5, pitch: 1.6 }], 60: ['creak', { vol: 0.3, pitch: 1.1 }], 66: ['wood', { vol: 0.2, pitch: 0.8 }] };
 export class Feast {
   constructor(game, sim, served, next) {
-    this.game = game; this.sim = sim; this.next = next; this.pages = feastPages(sim, served); this.t = 0; this.at = 0; this.n = 0; this.slot = 0; this.pic = ''; this.shown = 0; this.k = 0; this.fall = 0;
+    this.game = game; this.sim = sim; this.next = next; this.pages = feastPages(sim, served); this.md = new MDEC(); this.t = 0; this.wait = 0; this.at = 0; this.n = 0; this.pic = ''; this.shown = 0; this.k = 0; this.f = 0; this.on = -1;
   }
-  // Two pictures fit in video memory: the next one is loaded beside the one that fades out.
-  show(name) {
-    const p = (this.game.assets.feast || {})[name]; this.pic = name; this.slot ^= 1; this.k = 0; this.shown = 0; this.left = !this.left;
-    if (!p) { this.has = false; return; }
-    const g = this.game.gpu; g.load(640 + this.slot * (W >> 1), 0, W >> 1, 240, p.px); g.load(640, 240 + this.slot, 256, 1, p.pal); this.has = true;
-  }
+  // `cut`: the next clip goes on where this one ends, so nothing fades.
+  show(name, cut = false) { const A = this.game.assets.feast; this.pic = name; this.clip = A ? A.clips[name] : null; this.f = 0; this.on = -1; this.k = cut ? 1 : 0; this.shown = 0; }
+  // Which frame of the clip is due: 15 a second, half as many as the game draws.
+  get due() { const c = this.clip, k = this.f >> 1, n = c.frames - 1; if (c.from < 0) return n - Math.abs(n - k % (2 * n)); return k < c.frames ? k : c.from + (k - c.from) % (c.frames - c.from); }
   step(inp) {
-    // Loaded only now: until the house has faded out, it still writes its fire into the same palette.
-    const S = this.game.snd; if (!this.t) { this.show(this.pages[this.at][0]); S.play('feast'); } this.t++; this.shown++; S.beds({ fire: 0.12 });
+    const S = this.game.snd, G = this.game;
     if (inp.hit(PAD.START)) { this.next(); return; }
-    const want = this.pages[this.at][0];
-    if (this.pages[this.at][2] === 'fall' && want !== this.pic) {           // nobody touched it
-      const f = ++this.fall; if (f === 1) { S.play(null); this.shown = Math.max(this.shown, LOOK); } else if (f === CROOKED) S.fx('creak', { vol: 0.6, pitch: 0.7 }); else if (f === DROPS) S.fx('snap', { vol: 0.35, pitch: 0.7 }); else if (f === LANDS) { S.fx('thud', { vol: 1 }); S.fx('wood', { vol: 0.8, pitch: 0.6 }); S.fx('shutter', { vol: 0.5, pitch: 1.6 }); this.game.rumble(1, 260); } else if (f > DARK) { this.show(want); this.k = 1; this.fall = 0; }
+    // The clips are a file of their own, fetched while the game is played: undefined until they are here, null if they never come.
+    if (!this.t) { if (G.assets.feast === undefined) { this.wait++; return; } this.show(this.pages[0][0]); S.play('feast'); }
+    this.t++; this.f++; this.shown++; S.beds({ fire: 0.12 });
+    const [want, s, how] = this.pages[this.at];
+    if (want !== this.pic) {
+      if (how) { this.show(want, true); if (how === 'fall') S.play(null); return; }
+      this.k -= 0.09; if (this.k <= 0) { this.show(want); if (this.at === this.pages.length - 1) S.play('feast'); else if (want === 'bottle') S.fx('bell', { vol: 0.2, pitch: 0.75 }); }
       return;
     }
-    if (want !== this.pic) { this.k -= 0.09; if (this.k <= 0) { this.show(want); if (this.at === this.pages.length - 1) S.play('feast'); else if (want === 'bottle') S.fx('bell', { vol: 0.2, pitch: 0.75 }); } return; }
+    if (how === 'fall') { const q = FALL[this.f]; if (q) S.fx(...q); if (this.f === 50) G.rumble(1, 260); if (this.clip && this.f < this.clip.from * 2) return; this.shown = Math.max(this.shown, LOOK); }          // nobody touched it
     if (this.k < 1) { this.k = Math.min(1, this.k + 0.07); return; }
-    if (this.shown < LOOK) { if (inp.hit(PAD.X)) this.shown = LOOK; return; }          // the picture alone, before the words
-    const s = this.pages[this.at][1];
+    if (this.shown < LOOK) { if (inp.hit(PAD.X)) this.shown = LOOK; return; }
     if (this.n < s.length) { this.n += inp.hit(PAD.X) ? 999 : 0.9; return; }
-    if (inp.hit(PAD.X)) { S.fx('page', { vol: 0.3 }); if (this.at + 1 >= this.pages.length) this.next(); else { this.at++; this.n = 0; if (this.pages[this.at][0] === 'table' || this.pages[this.at][0] === 'tableEel') S.fx('bell', { vol: 0.14, pitch: 2.6 }); } }
-  }
-  // The photograph is cut out of the picture in video memory and drawn once more, turned about its nail, over a piece of bare wall.
-  falling(pan, v) {
-    const g = this.game.g, [px, py, w, h] = PHOTO, f = this.fall, X = px - pan, tilt = f < CROOKED ? 0 : f < DROPS ? 210 + Math.round(rsin((f - CROOKED) * 190) * 90 * Math.exp(-(f - CROOKED) / 14) / 4096) : 210 + (f - DROPS) * 26, drop = f < DROPS ? 0 : (f - DROPS) ** 2 * 1.1;
-    if (f >= LANDS) { g.tile(0, 0, 320, 240, 0, { z: 1 }); return; }
-    const c = (r, k) => rgb(r[0] * k * v / 128 | 0, r[1] * k * v / 128 | 0, r[2] * k * v / 128 | 0), A = [150, 118, 96], B = [142, 110, 88]; g.grad(X - 2, py - 2, w + 5, h + 4, c(A, 1), c(A, 1), c(B, 1), c(B, 1), { z: 6, sec: OT.HUD }); g.grad(X + 2, py + 2, w - 4, h - 4, c(A, 1.1), c(A, 1.1), c(B, 1.1), c(B, 1.1), { z: 5, sec: OT.HUD }); g.tile(X + (w >> 1), py + 3, 2, 2, c([40, 32, 30], 1), { z: 4 });
-    const sn = rsin(tilt) / 4096, cs = rcos(tilt) / 4096, at = (dx, dy) => [Math.round(X + w / 2 + dx * cs - dy * sn), Math.round(py + 2 + drop + dx * sn + dy * cs)];
-    g.cutout(640 + this.slot * (W >> 1), (240 + this.slot) << 6 | 40, px, py, w, h, [at(-w / 2, -2), at(w / 2, -2), at(-w / 2, h - 2), at(w / 2, h - 2)], rgb(v, v * 0.98 | 0, v * 0.94 | 0), { z: 3 });
+    if (inp.hit(PAD.X)) { S.fx('page', { vol: 0.3 }); if (this.at + 1 >= this.pages.length) this.next(); else { this.at++; this.n = 0; if (/^table/.test(this.pages[this.at][0])) S.fx('bell', { vol: 0.14, pitch: 2.6 }); if (this.pages[this.at][0] === this.pic) this.shown = LOOK; } }
   }
   draw() {
-    const { g, ui } = this.game; g.clearColor = rgb(10, 8, 8);
-    if (this.has) {
-      // Candlelight: the whole picture gets a little brighter and darker.
-      const f = 122 + ((rsin(this.t * 173) + rsin(this.t * 291 + 900)) >> 10), v = Math.max(0, Math.min(255, f * this.k | 0)), q = Math.min(PAN, this.shown * 0.07), x = Math.round(this.left ? q : PAN - q);
-      g.backdrop(640 + this.slot * (W >> 1), (240 + this.slot) << 6 | 40, x, 0, 320, 240, { color: rgb(v, v * 0.98 | 0, v * 0.94 | 0), at: -x, sec: OT.SKY });
-      if (this.fall) { this.falling(x, v); if (this.fall >= LANDS) return; }
+    const { g, gpu, ui, assets } = this.game; g.clearColor = 0;
+    if (!this.t) { if (this.wait > 8) ui.text('Loading...', 296, 193, { align: 2, color: COL.dim }); return; }
+    if (this.clip) {
+      const { w, h } = assets.feast, c = this.clip, k = this.due, v = Math.round(128 * Math.max(0, Math.min(1, this.k)));
+      if (k !== this.on) { this.on = k; g.cpu += (c.at[k + 1] - c.at[k]) * 8; this.md.short(c.codes.subarray(c.at[k], c.at[k + 1]), w, h, (x, px) => gpu.load(VX + x, 0, 16, h, px)); }
+      g.direct(h, TOP, rgb(v, v, v));
     }
     if (this.k < 1 || this.shown < LOOK || this.pages[this.at][0] !== this.pic) return;
-    const T = this.pages[this.at][1], L = ui.wrap(T, 260), h = L.length * 14 + 30, y = this.pic === 'eel' || this.pic === 'eels' || this.pic === 'food' || this.pic === 'bottles' || this.pic === 'bottle' ? 16 : 224 - h; let left = Math.floor(this.n);      // not on top of the dishes
-    ui.window(16, y, 288, h); L.forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 28, y + 9 + i * 14, { color: COL.text }); left -= l.length + 1; });
-    if (this.n >= T.length && (this.t >> 3) & 1) ui.button('x', 292 - ui.buttonWidth('x'), y + h - 18);
+    const T = this.pages[this.at][1], L = ui.wrap(T, 264); let left = Math.floor(this.n);
+    L.forEach((l, i) => { if (left > 0) ui.text(l.slice(0, left), 20, 187 + i * 14, { color: COL.text }); left -= l.length + 1; });
+    if (this.n >= T.length && (this.t >> 3) & 1) ui.button('x', 304 - ui.buttonWidth('x'), 187 + (L.length - 1) * 14);
   }
 }

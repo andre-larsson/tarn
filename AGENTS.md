@@ -9,7 +9,7 @@
 - Layers: `src/hw` knows no game, `src/game/sim.js` and `boat.js` draw nothing, and nothing outside `src/main.js` and `src/present.js` touches the document. Keep it so; the tests depend on it.
 - Terrain rule: `ground()` in `world.js` must return the surface that is drawn, fold for fold. A test compares them.
 - Rendering rule: everything on screen goes through GP0 packets in `gfx.js`. Do not draw to the canvas directly. A frame should stay under two vertical blanks.
-- Generated files, not to be edited by hand: `src/data/textures.js` (`tools/pack-textures.py`), `src/data/cabin.js` (`tools/render/run.mjs cabin.html`, then `tools/pack-cabin.py`), `public/intro.js` (`tools/render/run.mjs fmv.html assets-src/render/fmv`, then `tools/encode-fmv.mjs`), `src/cover.png` (`tools/cover.mjs`).
+- Generated files, not to be edited by hand: `src/data/textures.js` (`tools/pack-textures.py`), `src/data/cabin.js` (`tools/render/run.mjs cabin.html`, then `tools/pack-cabin.py`), `public/intro.js` (`tools/render/run.mjs fmv.html assets-src/render/fmv`, then `tools/encode-fmv.mjs`), `public/feast.js` (`tools/render/feast.mjs`, which needs Blender 5.2, then `tools/encode-fmv.mjs feast`), `src/cover.png` (`tools/cover.mjs`).
 - When a quirk or trick changes, update `TRICKS.md` and its text in `src/game/screens.js` (`TRICK_TEXT`).
 - Notes: decisions, provisional calls and measurements are in `NOTES.md`.
 - Source pictures: `assets-src/raw` is not in git (87 MB). `src/data` holds the packed result, so a fresh clone builds and passes the tests.

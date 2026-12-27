@@ -27,7 +27,8 @@ function idct(c, out, at) {
 const COEF = new Float64Array(64), BLK = new Float64Array(6 * 64);
 export class MDEC {
   // codes: Uint16Array for one frame. Calls strip(x, bytes) per 16-pixel column,
-  // bytes holding 24-bit pixels, 48 to a row.
+  // bytes holding 24-bit pixels, 48 to a row. The chip can also give 15-bit pixels,
+  // with the top bit set so that black is not taken for transparent: `short`.
   decode(codes, w, h, strip) {
     let p = 0;
     const bytes = new Uint8Array(48 * h);
@@ -60,5 +61,9 @@ export class MDEC {
       strip(mx, bytes);
     }
     return p;
+  }
+  short(codes, w, h, strip) {
+    const out = new Uint16Array(16 * h);
+    return this.decode(codes, w, h, (x, b) => { for (let i = 0, o = 0; i < out.length; i++, o += 3) out[i] = b[o] >> 3 | (b[o + 1] >> 3) << 5 | (b[o + 2] >> 3) << 10 | 0x8000; strip(x, out); });
   }
 }

@@ -101,9 +101,10 @@ function loop(now) {
 
 function applyOpts(o) { screen.mode = o.output; screen.bars = o.region === 'pal' ? 272 / 240 : 1; try { localStorage.setItem('tarn.opts', JSON.stringify(o)); } catch { /* not kept */ } }
 
-const film = () => new Promise((done) => {        // the movie is a separate file; the game runs without it
-  const s = document.createElement('script'); s.src = 'intro.js'; s.onerror = () => done(null);
-  s.onload = () => { const f = window.TARN_INTRO; (f ? unpackMovie(f, b64(f.data)) : Promise.resolve(null)).then(done, () => done(null)); };
+// The movies are files of their own; the game runs without them.
+const disc = (file, name, unpack) => new Promise((done) => {
+  const s = document.createElement('script'); s.src = file; s.onerror = () => done(null);
+  s.onload = () => { const f = window[name]; window[name] = null; (f ? unpack(f) : Promise.resolve(null)).then(done, () => done(null)); };
   document.body.append(s);
 });
 
@@ -111,8 +112,9 @@ async function power() {
   const b = $('power'); if (b.disabled) return; b.disabled = true; $('state').textContent = 'Reading disc…';
   try { const A = window.AudioContext || window.webkitAudioContext; ctx = new A({ sampleRate: 44100 }); gain = ctx.createGain(); gain.gain.value = 1.15; gain.connect(ctx.destination); ctx.resume().catch(() => {}); } catch { ctx = null; }
   try {
-    const [cabin, feast, movie] = await Promise.all([unpackCabin(), unpackFeast(), film()]), opts = readOpts();
-    game = new Game({ assets: { cabin, feast, film: movie }, store, opts, seed: Date.now() % 100000, hooks: { rumble, opts: applyOpts } });
+    const [cabin, film] = await Promise.all([unpackCabin(), disc('intro.js', 'TARN_INTRO', (f) => unpackMovie(f, b64(f.data)))]), opts = readOpts();
+    game = new Game({ assets: { cabin, film }, store, opts, seed: Date.now() % 100000, hooks: { rumble, opts: applyOpts } });
+    disc('feast.js', 'TARN_FEAST', unpackFeast).then((f) => { game.assets.feast = f; });          // 6 MB that nobody needs before the last evening
     game.device(!document.body.classList.contains('touch')); screen = new Screen($('tv')); applyOpts(game.opts);
     window.tarn = { game, screen, get audio() { return ctx; } };
     $('cover').hidden = true; document.body.classList.add('running'); $('tv').focus({ preventScroll: true });
