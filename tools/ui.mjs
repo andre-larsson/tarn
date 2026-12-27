@@ -15,7 +15,7 @@ import { Play } from '../src/game/play.js';
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import * as S from '../src/game/screens.js';
 import { Feast, FeastPage, feastPages, invitation } from '../src/game/feast.js';
-import { Sim } from '../src/game/sim.js';
+import { Sim, PAD } from '../src/game/sim.js';
 import { begin, take, drop } from '../src/game/eel.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { SPECIES, byId, lengthOf } from '../src/game/species.js';
@@ -45,10 +45,15 @@ const fight = (s, o) => { const f = fish(s, 'pike'); s.mode = 'fight'; s.fight =
 const freeze = (s) => { s.step = () => { s.ticks++; }; };
 
 for (const n of [30, 80]) add(`boot ${n}`, () => {}, { n, boot: true });
-for (const st of ['', 'ok', 'empty', 'none', 'bad']) add(`card ${st || 'checking'}`, (G) => { const c = new S.CardCheck(G); set(G, c); G.save = { day: 3, log: LOG(seven.slice(0, 3)) }; c.step = () => { c.t++; c.state = st; }; });
+// Saves in the first `n` blocks of the card, the newest last.
+const saves = (G, n, o = {}) => { G.card.check(); for (let i = 1; i <= n; i++) { G.save = { day: i + 2, hour: 7.2 + (i % 12), log: LOG(seven.slice(0, i % 8)), flags: o.flags || {} }; G.card.write(G.save, 'x', G.gpu.vram); } };
+for (const st of ['', 'ok', 'empty', 'none', 'bad']) add(`card ${st || 'checking'}`, (G) => { const c = new S.CardCheck(G); set(G, c); saves(G, 1); c.step = () => { c.t++; c.state = st; }; });
+add('card ok, several', (G) => { const c = new S.CardCheck(G); set(G, c); saves(G, 4); c.step = () => { c.t++; c.state = 'ok'; }; });
 add('title', (G) => set(G, new S.Title(G)), { n: 60 });
-const title = (G, save) => { const t = new S.Title(G); if (save) G.save = { day: 12, log: LOG(seven) }; set(G, t); t.open(); return t; };
-add('title menu, new', (G) => { title(G); }); add('title menu, saved', (G) => { G.assets = { ...G.assets, film: {} }; title(G, true); }); add('title, sure?', (G) => { title(G, true).ask(); });
+const title = (G, save) => { const t = new S.Title(G); if (save) saves(G, 10); set(G, t); t.open(); return t; };
+add('title menu, new', (G) => { title(G); }); add('title menu, saved', (G) => { G.assets = { ...G.assets, film: {} }; title(G, true); });
+// The card's blocks, in each way they are opened, with and without the question.
+for (const [n, mode, count, at, ask] of [['load', 'load', 6, 5], ['load, landed', 'load', 3, 1], ['load, empty block', 'load', 3, 9], ['load, delete?', 'load', 3, 1, 'sq'], ['save', 'save', 6, 1], ['save, over another?', 'save', 6, 3, 'x'], ['full', 'new', 15, 0], ['full, over?', 'new', 15, 7, 'x']]) add(`saves, ${n}`, (G) => { title(G); saves(G, count, { flags: n.includes('landed') ? { done: true } : {} }); G.file = 2; const p = new S.Saves(G, mode, () => {}); p.at = at; G.frame(0); G.overlay(p); if (ask) p.step({ rep: () => false, hit: (b) => b === (ask === 'sq' ? PAD.SQ : PAD.X) }); }, { n: 12 });
 S.INTRO_TEXT.forEach((t, i) => add(`story ${i + 1}`, (G) => { const s = new S.Story(G, S.INTRO_TEXT, () => {}); s.at = i; s.n = 1e4; set(G, s); }, { n: 60 }));
 for (const [n, sec] of [['the buttons', 1.5], ...SAY.map(([, b], i) => [`page ${i + 1}`, b - 0.2])]) add(`story film, ${n}`, (G) => { G.assets = { ...G.assets, story }; const f = new StoryFilm(G, S.INTRO_TEXT, () => {}); f.t = Math.round(sec * 30); f.step = () => {}; set(G, f); }, { n: 6 });
 for (const hour of [6, 12, 21, 1]) add(`walk ${hour}h`, (G) => { const [s] = lake(G, 'perch', { hour }); freeze(s); });

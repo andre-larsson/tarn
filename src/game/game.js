@@ -9,7 +9,7 @@ import { GPU } from '../hw/gpu.js';
 import { GTE } from '../hw/gte.js';
 import { SPU } from '../hw/spu.js';
 import { Gfx, rgb } from '../lib/gfx.js';
-import { TEX, uploadTextures } from '../lib/tex.js';
+import { TEX, CARD_CLUT, uploadTextures } from '../lib/tex.js';
 import { Scene } from './scene.js';
 import { Sound } from './sound.js';
 import { UI, COL } from './ui.js';
@@ -31,7 +31,9 @@ export class Game {
   constructor({ assets, store, hooks = {}, opts = {}, seed = 1 }) {
     this.gpu = new GPU(); this.gte = new GTE(); this.spu = new SPU();
     this.g = new Gfx(this.gpu, this.gte); this.sc = new Scene(this.g); this.ui = new UI(this.g); this.snd = new Sound(this.spu);
-    this.assets = assets; this.hooks = hooks; this.card = new MemoryCard(store); this.save = null; this.seed = seed;
+    this.assets = assets; this.hooks = hooks; this.card = new MemoryCard(store); this.seed = seed;
+    // The newest save and the block it is in; and the block the game being played writes to. 0: none yet.
+    this.save = null; this.savedTo = 0; this.file = 0;
     this.opts = { ...DEFAULTS, ...opts };
     this.t = 0; this.held = {}; this.prev = 0; this.over = []; this.fadeK = 1; this.fadeTo = 0; this.next = null; this.saveT = 0;
     this.meter = false; this.hideHud = false; this.slow = 0;
@@ -59,7 +61,11 @@ export class Game {
   // The button that closed a page must not reach the lake as well.
   closeOverlay(all) { if (this.screen && this.screen.sim) this.screen.sim.prev = 0xffff; if (all) this.over = []; else this.over.pop(); if (!this.over.length) { this.snd.duckTo = 1; this.prev = -1; } if (this.screen) this.screen.force = true; this.fresh = true; }
 
-  newGame() { const sim = new Sim((this.seed * 7919 + this.t) | 0), First = this.assets.story ? StoryFilm : Story, play = () => this.go(new Play(this, sim)); this.go(new First(this, INTRO_TEXT, () => this.go(new HowTo(this, play)))); }
+  // Takes a free block when it is first saved, unless one was chosen for it.
+  newGame(file = 0) { this.file = file; const sim = new Sim((this.seed * 7919 + this.t) | 0), First = this.assets.story ? StoryFilm : Story, play = () => this.go(new Play(this, sim)); this.go(new First(this, INTRO_TEXT, () => this.go(new HowTo(this, play)))); }
+  resume() { this.file = this.savedTo; this.startGame(this.save); }
+  load(block) { const save = this.card.read(block); if (save) { this.file = block; this.startGame(save); } }
+  erase(block) { this.card.remove(block); this.savedTo = this.card.latest(); this.save = this.card.read(this.savedTo); }
   startGame(save) { const sim = new Sim((this.seed * 7919 + this.t) | 0, save); this.sim = sim; this.go(new Cabin(this, sim)); }
   get theSim() { return this.screen.sim || null; }
   door(into) {
@@ -89,14 +95,16 @@ export class Game {
     if (!sim) return false;
     this.save = sim.toSave();
     const n = Object.keys(this.save.log).length;
-    this.saveOk = this.card.data || this.card.check() !== 'none' ? this.card.write(this.save, `Day ${sim.day} ${n} of 8`, this.gpu.vram) : false;
+    const at = this.card.data || this.card.check() !== 'none' ? this.card.write(this.save, `Day ${sim.day} ${n} of 8`, this.gpu.vram, this.file) : 0;
+    if (at) this.file = at;
+    this.saveOk = at > 0; this.savedTo = this.file;
     this.saveT = 70;
     return this.saveOk;
   }
   // The picture is off while they load: the display may still be reading that memory as a movie. The next frame drawn turns it on.
   reload() { this.gpu.disp.on = false; uploadTextures(this.gpu); this.sc.clutMode = -1; this.fresh = true; }
 
-  cardIcon(x, y, t) { this.g.image(TEX.perch, x, y + ((t >> 3) & 1), 20, 14, { z: 4, u: 0, v: 0, clut: TEX.perch.clut }); }
+  cardIcon(x, y, t) { this.g.image(TEX.perch, x, y + ((t >> 3) & 1), 20, 14, { z: 4, u: 0, v: 0, clut: CARD_CLUT }); }
   // --- One frame --------------------------------------------------------------------
   input(pad, x, y) {
     const H = this.held, down = this.prev === -1 ? 0 : pad & ~this.prev; this.prev = pad;

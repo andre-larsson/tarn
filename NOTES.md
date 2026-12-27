@@ -33,6 +33,7 @@
 - **Composite video by default.** It melts the dither the way televisions did.
 - **Underwater view by default** when a lure is in the water, since watching a fish follow is the best part. △ changes it.
 - **Autosave** on entering the house and on every new species, besides saving in the logbook. Not period-correct, but kinder.
+- **Fifteen saves** (asked for, 27 December; `Saves` in `screens.js`). One block each: a save filled to the brim is 1.2 KB of JSON, and a block holds 7.6 KB. A new game takes the first free block when it is first saved, and every autosave goes back to that block. □ in the logbook opens the card, so a game can be kept in a second block, and the autosaves then follow it there. New game asks for a block only when all fifteen are taken. Delete is on the Load game screen. The console had no clock, so a count in the save says which one Continue takes. A save from before this is block 1.
 
 ## Measurements (22 December 2026, this desktop)
 

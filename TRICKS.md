@@ -29,7 +29,7 @@ The numbers for the machine come from the public hardware documentation written 
 | The movie runs in 24-bit mode, which overwrites the textures | Textures are uploaded again afterwards, with the screen switched off, or they would show as static | `movie.js`, `game.js` `reload` |
 | When a frame is late, the game slows down | About 10% of frames in a full run take three blanks | `game.js` `frame` |
 | 50 Hz televisions | Black bars, and everything 17% slower, music too | Options, Region |
-| A memory card has 15 blocks of 8 KB with XOR checksums | Saves take one block, with an animated icon and a full-width title | `memcard.js` |
+| A memory card has 15 blocks of 8 KB with XOR checksums | Each save takes one block, so a card holds fifteen, with an animated icon and a full-width title. Load game shows the blocks as a grid | `memcard.js` |
 
 ## The developers' tricks
 

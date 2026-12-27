@@ -25,6 +25,9 @@ export const FISH_SHAPE = PACK.fish;
 // The same letters for writing on paper: a second palette leaves out the shadow.
 export const INK_CLUT = 511 << 6 | 1008 >> 4;          // the last of the fixed ones; the packer fills them from the first
 
+// The perch again, for the memory card: its own palette is redrawn with every change of light.
+export const CARD_CLUT = 511 << 6 | 992 >> 4;
+
 // UV corners of a sub-rectangle, in Z order.
 export function uvRect(t, u = 0, v = 0, w = t.w, h = t.h) {
   const u0 = t.u + u, v0 = t.v + v, u1 = u0 + w - 1, v1 = v0 + h - 1;
@@ -40,6 +43,7 @@ export function uploadTextures(gpu) {
     if (!t.fogged) gpu.load((t.clut & 63) << 4, t.clut >> 6, 16, 1, t.pal);
   }
   gpu.load((INK_CLUT & 63) << 4, INK_CLUT >> 6, 16, 1, Array.from({ length: 16 }, (_, i) => (i < 11 ? 0 : 0x7fff)));
+  gpu.load((CARD_CLUT & 63) << 4, CARD_CLUT >> 6, 16, 1, TEX.perch.pal);
 }
 
 // Builds all 16 steps of every world palette: tinted by the time of day, then

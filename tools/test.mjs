@@ -16,11 +16,11 @@ import { Play, HINTS, advice, goal, others, otherFish } from '../src/game/play.j
 import { Cabin, unpackCabin } from '../src/game/cabin.js';
 import { SONGS } from '../src/game/sound.js';
 import { Feast, FeastPage, feastPages, invitation } from '../src/game/feast.js';
-import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title, Loading, HowTo, HOWTO, MovieScreen, INTRO_TEXT } from '../src/game/screens.js';
+import { Trophy, TrapPage, KeepPage, Bed, Logbook, Workshop, Pause, Options, MapPage, Tackle, Controls, Title, Loading, HowTo, Saves, HOWTO, MovieScreen, INTRO_TEXT } from '../src/game/screens.js';
 import { Sim, REEL, BENCH, HOUR } from '../src/game/sim.js';
 import { Bot, PLAN } from '../src/game/bot.js';
 import { Rng } from '../src/game/rng.js';
-import { TEX, INK_CLUT } from '../src/lib/tex.js';
+import { TEX, INK_CLUT, buildCluts } from '../src/lib/tex.js';
 import { SPECIES, byId, bodyOf, biting, nextPage } from '../src/game/species.js';
 import { FISH as FISHES } from '../src/game/actor.js';
 import { CAMS, SPOTS, SOLID, camFor } from '../src/game/cabin-data.js';
@@ -78,10 +78,25 @@ await test('songs: every track fills its loop', () => {
   for (const [k, s] of Object.entries(SONGS)) for (const t of s.tracks) if (t.notes) { let l = 0; for (const w of t.notes.split(/\s+/)) if (w && w !== '|') l += +w.split(':')[1]; assert.ok(s.once ? l <= s.loop : l === s.loop || s.loop % l === 0 , `${k} ${t.inst}: ${l} of ${s.loop}`); }
 });
 await test('memory card: write, read, damage, no storage', () => {
-  const st = memory(), a = new MemoryCard(st); assert.equal(a.check(), 'empty'); assert.ok(a.write({ day: 3, log: { pike: { kg: 4.2 } } }, 'Day 3'));
+  const st = memory(), a = new MemoryCard(st); assert.equal(a.check(), 'empty'); assert.equal(a.write({ day: 3, log: { pike: { kg: 4.2 } } }, 'Day 3'), 1);
   const b = new MemoryCard(st); assert.equal(b.check(), 'ok'); assert.equal(b.read().log.pike.kg, 4.2); assert.equal(String.fromCharCode(b.data[0], b.data[1]), 'MC');
   b.data[8192 + 530] ^= 1; assert.equal(b.read(), null, 'checksum catches a flipped bit');
-  const bad = new MemoryCard({ getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() {} }); assert.equal(bad.check(), 'none'); assert.equal(bad.write({}, 'x'), false);
+  assert.deepEqual([b.latest(), b.used(), b.free()], [0, 1, 2], 'a damaged save is not offered, and its block is not given away');
+  const bad = new MemoryCard({ getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() {} }); assert.equal(bad.check(), 'none'); assert.equal(bad.write({}, 'x'), 0);
+});
+await test('memory card: fifteen blocks, the newest, deleting, two tabs', () => {
+  const st = memory(), a = new MemoryCard(st), b = new MemoryCard(st); a.check(); b.check();
+  assert.equal(a.write({ day: 1 }, 'x'), 1); assert.equal(b.write({ day: 2 }, 'x'), 2, 'the other tab keeps what the first one wrote');
+  for (let n = 3; n <= 15; n++) assert.equal(a.write({ day: n }, 'x'), n);
+  assert.deepEqual([a.used(), a.free()], [15, 0]); assert.equal(a.write({ day: 99 }, 'x'), 0, 'full');
+  assert.equal(a.write({ day: 20 }, 'x', null, 4), 4); assert.deepEqual([a.latest(), a.read().day, a.read(5).day], [4, 20, 5]);
+  assert.ok(a.remove(4)); assert.ok(a.remove(15)); assert.deepEqual([a.latest(), a.free(), a.read(4)], [14, 4, null]);
+  const c = new MemoryCard(st); assert.equal(c.check(), 'ok'); assert.deepEqual(c.list().map((f) => f && f.save.day), [1, 2, 3, null, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, null]);
+});
+await test('the card icon keeps its colours: at power-on, and after a page of silhouettes', () => {
+  const G = new Game({ assets: { cabin }, store: memory() });
+  const bright = () => { G.g.begin(); G.cardIcon(40, 40, 0); G.g.end({ color: 0 }); const d = G.gpu.disp; let n = 0; for (let y = 40; y < 54; y++) for (let x = 40; x < 60; x++) { const v = G.gpu.vram[(d.y + y) * 1024 + d.x + x]; if (Math.max(v & 31, (v >> 5) & 31, (v >> 10) & 31) > 8) n++; } return n; };
+  const fresh = bright(); assert.ok(fresh > 40, `${fresh} pixels at power-on`); buildCluts(G.gpu, 0, 0); assert.equal(bright(), fresh);
 });
 await test('cabin: every spot can be reached and is on camera', () => {
   const free = (x, z) => Math.abs(x) < 3.2 && Math.abs(z) < 2.2 && !Object.values(SOLID).some(([a, b, c, d]) => x > a - 0.22 && x < c + 0.22 && z > b - 0.22 && z < d + 0.22);
@@ -468,11 +483,37 @@ await test('packet buffer: room to spare with the lure high over the middle of t
   for (const x of [-6, -3, -1, 0, 1, 3]) for (const z of [-3, 0, 3]) for (const y of [0.3, 0.6, 2]) { s.lx = x; s.lz = z; s.ly = y; for (let i = 0; i < 12; i++) { G.frame(0); most = Math.max(most, G.g.last.words); assert.equal(G.g.last.dropped, 0); } }
   assert.ok(most < 31000, `${most} of 34816 words`); console.log(`    fullest frame: ${most} of 34816 words`);
 });
-await test('a new game asks before it replaces a save', () => {
-  const G = new Game({ assets: { cabin }, store: memory() }); while (G.snd.loadNext()); G.save = { day: 4, log: { perch: {} } }; const t = new Title(G); G.go(t, true); t.open();
-  const tap = (b) => { G.frame(b); G.frame(0); }; for (let i = 0; i < 20; i++) G.frame(0);
-  tap(PAD.DOWN); tap(PAD.X); assert.ok(t.sure, 'asks'); assert.equal(G.next, null); tap(PAD.X); assert.ok(!t.sure && !G.next, 'the first answer keeps the save');
-  tap(PAD.DOWN); tap(PAD.X); tap(PAD.DOWN); tap(PAD.X); assert.equal(G.next && G.next.constructor.name, 'Story');
+// A console with `n` saves on its card, on the title screen with the menu open.
+const titled = (n, store = memory()) => {
+  const G = new Game({ assets: { cabin }, store }); while (G.snd.loadNext()); G.card.check();
+  for (let i = 1; i <= n; i++) { const s = new Sim(i); s.day = i + 1; G.file = 0; G.autosave(s); }
+  G.file = 0; const t = new Title(G); G.go(t, true); t.open();
+  const tap = (b) => { G.frame(b); G.frame(0); }, wait = (k = 20) => { for (let i = 0; i < k; i++) G.frame(0); }, top = () => G.over.at(-1), days = () => G.card.list().filter(Boolean).map((f) => f.save.day), labels = () => t.menu.list.map((i) => i.label);
+  wait(); return { G, t, tap, wait, top, days, labels };
+};
+await test('saves: a new game leaves the others alone, and asks for a block only when the card is full', () => {
+  const none = titled(0); assert.ok(!none.labels().includes('Load game') && !none.labels().includes('Continue (day 1)'));
+  const { G, tap, wait, days, labels } = titled(2); assert.deepEqual(labels().slice(0, 3), ['Continue (day 3)', 'Load game', 'New game']);
+  tap(PAD.DOWN); tap(PAD.DOWN); tap(PAD.X); assert.equal(G.over.length, 0, 'no question'); assert.equal(G.next.constructor.name, 'Story');
+  wait(60); G.go(new Play(G, new Sim(9)), true); G.autosave(); G.screen.sim.day = 8; G.autosave(); assert.deepEqual([G.file, days()], [3, [2, 3, 8]], 'the first free block, and the same one from then on');
+  const full = titled(15); full.tap(PAD.DOWN); full.tap(PAD.DOWN); full.tap(PAD.X); const page = full.top(); assert.ok(page instanceof Saves); assert.equal(page.at, 0, 'starts on the oldest');
+  full.tap(PAD.RIGHT); full.tap(PAD.X); assert.ok(page.ask, 'asks'); full.tap(PAD.X); assert.ok(!page.ask && !full.G.next, 'the first answer keeps it');
+  full.tap(PAD.X); full.tap(PAD.DOWN); full.tap(PAD.X); assert.equal(full.G.next.constructor.name, 'Story'); assert.equal(full.G.file, 2); assert.equal(full.days().length, 15, 'nothing is gone before the new game saves');
+});
+await test('saves: load, delete and continue from the title', () => {
+  const { G, t, tap, wait, top, days, labels } = titled(3);
+  tap(PAD.DOWN); tap(PAD.X); let page = top(); assert.ok(page instanceof Saves && page.mode === 'load'); assert.equal(page.at, 2, 'starts on the newest');
+  tap(PAD.SQ); tap(PAD.X); assert.deepEqual(days(), [2, 3, 4], 'the first answer keeps it'); tap(PAD.SQ); tap(PAD.DOWN); tap(PAD.X); assert.deepEqual(days(), [2, 3]); assert.equal(G.save.day, 3, 'continue goes to the newest that is left'); assert.ok(labels().includes('Continue (day 3)'));
+  tap(PAD.X); assert.ok(!page.ask && !G.next, 'an empty block loads nothing'); tap(PAD.CIR); assert.equal(G.screen, t); assert.ok(!top() && t.menu);
+  tap(PAD.DOWN); tap(PAD.X); page = top(); page.at = 0; tap(PAD.X); wait(60); assert.equal(G.screen.constructor.name, 'Cabin'); assert.deepEqual([G.screen.sim.day, G.file], [2, 1]);
+  const one = titled(1); one.tap(PAD.DOWN); one.tap(PAD.X); one.tap(PAD.SQ); one.tap(PAD.DOWN); one.tap(PAD.X); one.tap(PAD.CIR); assert.deepEqual(one.labels()[0], 'New game', 'the last one gone, the menu has nothing to load');
+});
+await test('saves: from the logbook, into its own block or another', () => {
+  const { G, tap, wait, top, days } = titled(2), sim = new Sim(5); sim.day = 6; G.file = 2;
+  G.go(new Play(G, sim), true); wait(); G.overlay(new Logbook(G, sim)); tap(PAD.SQ); let page = top(); assert.ok(page instanceof Saves && page.mode === 'save'); assert.equal(page.at, 1, 'starts on its own block');
+  tap(PAD.X); assert.ok(top() instanceof Logbook && top().ok, 'no question for its own'); assert.deepEqual(days(), [2, 6]);
+  sim.day = 7; tap(PAD.SQ); page = top(); tap(PAD.LEFT); tap(PAD.X); assert.ok(page.ask, 'asks before another game is lost'); tap(PAD.CIR); assert.ok(!page.ask && top() === page); tap(PAD.RIGHT); tap(PAD.RIGHT); tap(PAD.X);
+  assert.deepEqual([G.file, days()], [3, [2, 6, 7]], 'a free block takes it, and the old one stays as it was'); sim.day = 9; G.autosave(); assert.deepEqual(days(), [2, 6, 9], 'and the autosave follows');
 });
 await test('how to play: from the title and from the pause menu, and back to where it was opened', () => {
   const G = new Game({ assets: { cabin }, store: memory() }); while (G.snd.loadNext()); const t = new Title(G); G.go(t, true); t.open();

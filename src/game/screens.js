@@ -8,6 +8,7 @@ import { rsin, rcos } from '../hw/gte.js';
 import * as W from './world.js';
 import { drawFish, drawLure } from './actor.js';
 import { PAD, Sim, SLACK, TIGHT, RED } from './sim.js';
+import { FILES } from './memcard.js';
 import { WARN } from './boat.js';
 import { SPECIES, PAGES, LURES, byId, nextPage } from './species.js';
 import { forecast, nightOf } from './night.js';
@@ -52,13 +53,68 @@ export class CardCheck {
   constructor(game) { this.game = game; this.t = 0; this.state = ''; }
   step(inp) {
     this.t++;
-    if (this.t === 24) { this.state = this.game.card.check(); this.game.save = this.state === 'ok' ? this.game.card.read() : null; }
+    if (this.t === 24) { const G = this.game; this.state = G.card.check(); G.file = 0; G.savedTo = this.state === 'ok' ? G.card.latest() : 0; G.save = G.card.read(G.savedTo); }
     if (this.t > (this.state === 'none' ? 130 : 66) || (this.t > 34 && inp.any)) this.game.go(this.game.assets.film ? new MovieScreen(this.game) : new Title(this.game));
   }
   draw() {
     const ui = this.game.ui, st = this.state; this.game.g.clearColor = 0;
     ui.window(40, 84, 240, 70, { solid: true, title: 'Memory card' });
-    if (!st) { ui.text('Checking slot 1' + '.'.repeat((this.t >> 3) & 3), 56, 104); ui.text('Do not remove the memory card.', 56, 124, { color: COL.dim }); } else if (st === 'ok') { this.game.cardIcon(56, 106, this.t); ui.text('Save data found.', 84, 104); ui.text(`Day ${this.game.save.day}, ${Object.keys(this.game.save.log).length} of 8 fish`, 84, 120, { color: COL.gold }); } else if (st === 'empty') { ui.text('No save data yet.', 56, 104); ui.text('A new game takes 1 block.', 56, 120, { color: COL.dim }); } else { ui.text('No memory card.', 56, 104, { color: COL.hot }); ui.wrap('This browser does not allow saving here. You can still play.', 210).forEach((l, i) => ui.text(l, 56, 118 + i * 13, { color: COL.dim })); }
+    const save = this.game.save, saves = this.game.card.used();
+    if (!st) { ui.text('Checking slot 1' + '.'.repeat((this.t >> 3) & 3), 56, 104); ui.text('Do not remove the memory card.', 56, 124, { color: COL.dim }); } else if (st === 'ok') { this.game.cardIcon(56, 106, this.t); ui.text(saves > 1 ? `${saves} saves found.` : 'Save data found.', 84, 104); ui.text(`Day ${save.day}, ${fishOf(save)}`, 84, 120, { color: COL.gold }); } else if (st === 'empty') { ui.text('No save data yet.', 56, 104); ui.text('A new game takes 1 block.', 56, 120, { color: COL.dim }); } else { ui.text('No memory card.', 56, 104, { color: COL.hot }); ui.wrap('This browser does not allow saving here. You can still play.', 210).forEach((l, i) => ui.text(l, 56, 118 + i * 13, { color: COL.dim })); }
+  }
+}
+const fishOf = (save) => `${Object.keys(save.log).length} of 8 fish`;
+
+// The card's fifteen blocks, as the console's own card screen showed them. mode: 'load' from the
+// title, 'save' from the logbook (done says how it went), 'new' when there is no free block.
+export class Saves {
+  constructor(game, mode, done) {
+    this.game = game; this.mode = mode; this.done = done; this.t = 0; this.ask = null;
+    game.card.load(); this.read();
+    const used = this.files.filter(Boolean), by = (f) => (f.save && f.save.stamp) || 0, newest = used.reduce((a, f) => (!a || by(f) > by(a) ? f : a), null), oldest = used.reduce((a, f) => (!a || by(f) < by(a) ? f : a), null);
+    const at = mode === 'load' ? newest && newest.block : mode === 'new' ? oldest && oldest.block : game.file || game.card.free();
+    this.at = (at || 1) - 1;
+  }
+  read() { this.files = this.game.card.list(); }
+  step(inp) {
+    const G = this.game, S = G.snd; this.t++;
+    if (this.ask) { if (inp.hit(PAD.CIR)) { this.ask = null; S.fx('move'); } else this.ask.menu.step(inp, S); return; }
+    const d = (inp.rep(PAD.RIGHT) ? 1 : 0) - (inp.rep(PAD.LEFT) ? 1 : 0) + 5 * ((inp.rep(PAD.DOWN) ? 1 : 0) - (inp.rep(PAD.UP) ? 1 : 0));
+    if (d) { this.at = (this.at + d + FILES) % FILES; S.fx('move', { rev: false }); return; }
+    const f = this.files[this.at], block = this.at + 1;
+    if (inp.hit(PAD.CIR)) { S.fx('move'); G.closeOverlay(); return; }
+    // The answer that changes nothing is first, so that pressing twice does no harm.
+    const confirm = (question, no, yes, act) => { this.ask = { question, menu: new Menu([{ label: no, act: () => { this.ask = null; } }, { label: yes, act: () => { this.ask = null; act(); } }]) }; };
+    if (this.mode === 'load') {
+      if (inp.hit(PAD.SQ) && f) { S.fx('ok'); confirm('Delete this save for good?', 'Keep it', 'Delete it', () => { G.erase(block); this.read(); if (this.done) this.done(); }); } else if (inp.hit(PAD.X) || inp.hit(PAD.START)) { if (f && f.save) { S.fx('ok'); G.load(block); } else S.fx('no', { rev: false }); }
+    } else if (inp.hit(PAD.X) || inp.hit(PAD.START)) {
+      S.fx('ok');
+      const go = this.mode === 'new' ? () => G.newGame(block) : () => { G.file = block; const ok = G.autosave(); S.fx(ok ? 'ok' : 'no'); G.closeOverlay(); this.done(ok); };
+      // Its own block needs no question.
+      if (!f || (this.mode === 'save' && block === G.file)) go(); else confirm(this.mode === 'new' ? 'Start the new game over this one?' : 'Save over this other game?', 'Keep it', 'Replace it', go);
+    }
+  }
+  draw() {
+    const G = this.game, { g, ui } = G, f = this.files[this.at];
+    ui.window(24, 26, 272, 172, { solid: true, title: { load: 'Load game', save: 'Save game', new: 'The card is full' }[this.mode] });
+    this.files.forEach((q, i) => {
+      const x = 52 + (i % 5) * 44, y = 40 + ((i / 5) | 0) * 30, on = i === this.at;
+      if (on) g.tile(x - 2, y - 2, 44, 30, COL.gold, { z: 8 });
+      g.tile(x, y, 40, 26, q ? rgb(58, 70, 92) : rgb(30, 37, 52), { z: 7 });
+      if (!q) return;
+      if (q.save) G.cardIcon(x + 10, y + 5, on ? this.t : 0); else ui.text('?', x + 20, y + 7, { align: 1, color: COL.hot });
+      if (this.mode === 'save' && q.block === G.file) g.tile(x + 3, y + 20, 34, 3, COL.gold, { z: 3 });          // where this game is saved
+    });
+    if (this.ask) { ui.text(this.ask.question, 160, 134, { align: 1, color: COL.hot }); this.ask.menu.draw(ui, 104, 152, 104, { step: 15 }); } else {
+      const free = FILES - this.files.filter(Boolean).length;
+      ui.text(`Block ${this.at + 1}`, 40, 134, { color: COL.dim }); ui.text(`${free} of ${FILES} free`, 280, 134, { align: 2, color: COL.dim });
+      if (!f) ui.text('Empty', 40, 151, { color: COL.dim }); else if (!f.save) ui.text('Damaged data', 40, 151, { color: COL.hot }); else {
+        const s = f.save; ui.text(`Day ${s.day}, ${clock(s.hour)}`, 40, 151); ui.text(fishOf(s), 280, 151, { align: 2, color: COL.gold });
+        const note = this.mode === 'save' && f.block === G.file ? 'This game saves here.' : s.flags.done ? 'Old Berta has been landed.' : s.flags.red ? 'Has the red spoon.' : ''; if (note) ui.text(note, 40, 168, { color: COL.dim });
+      }
+    }
+    const act = this.ask ? 'Choose' : { load: 'Load', save: 'Save here', new: 'Choose' }[this.mode];
+    ui.prompts([['x', act], ...(this.mode === 'load' && !this.ask && f ? [['s', 'Delete']] : []), ['o', 'Back']], 160, 208, 1, true);
   }
 }
 
@@ -85,21 +141,21 @@ export function lakeShot(game, t, hour, cloud = 0) {
 export class Title {
   constructor(game) { this.game = game; this.t = 0; this.idle = 0; this.menu = null; game.fresh = true; }
   open() {
-    const G = this.game, has = !!G.save; this.sure = false;
+    const G = this.game;
     this.menu = new Menu(() => [
-      ...(has ? [{ label: `Continue (day ${G.save.day})`, act: () => G.startGame(G.save) }] : []),
-      { label: 'New game', act: () => { if (has) this.ask(); else G.newGame(); } },
+      ...(G.save ? [{ label: `Continue (day ${G.save.day})`, act: () => G.resume() }] : []),
+      ...(G.card.used() ? [{ label: 'Load game', act: () => G.overlay(new Saves(G, 'load', () => { this.menu.at = 0; })) }] : []),
+      { label: 'New game', act: () => { if (G.card.used() === FILES) G.overlay(new Saves(G, 'new')); else G.newGame(); } },
       { label: 'How to play', act: () => G.overlay(new HowTo(G)) },
       { label: 'Options', act: () => G.overlay(new Options(G)) },
       { label: 'Graphics workshop', act: () => G.overlay(new Workshop(G)) },
       ...(G.assets.film ? [{ label: 'Watch the intro', act: () => G.go(new MovieScreen(G)) }] : []),
     ]);
   }
-  ask() { const G = this.game; this.sure = true; this.menu = new Menu([{ label: 'Keep my save', act: () => this.open() }, { label: 'Start over', act: () => G.newGame() }]); }
   step(inp) {
     this.t++; this.idle = inp.any ? 0 : this.idle + 1;
     const S = this.game.snd; S.play('title'); S.beds({ lap: 0.12, wind: 0.05 });
-    if (!this.menu) { if (inp.hit(PAD.START) || inp.hit(PAD.X)) { S.fx('ok'); this.open(); } } else { if (inp.hit(PAD.CIR)) { if (this.sure) this.open(); else this.menu = null; S.fx('move'); return; } this.menu.step(inp, S); }
+    if (!this.menu) { if (inp.hit(PAD.START) || inp.hit(PAD.X)) { S.fx('ok'); this.open(); } } else { if (inp.hit(PAD.CIR)) { this.menu = null; S.fx('move'); return; } this.menu.step(inp, S); }
     if (this.idle > 30 * 26) this.game.go(new Demo(this.game));
   }
   draw() {
@@ -109,11 +165,9 @@ export class Title {
     g.sprite(TEX.logo, 32, y, { z: 5 });
     // A glint: the same letters again, added on top through a moving window.
     const gx = (t * 5) % 520; if (gx < 256) g.sprite(TEX.logo, 32 + gx, y, { u: gx, w: Math.min(14, 256 - gx), semi: 2, z: 3, color: rgb(90, 90, 90) });
-    const tag = ui.width('Eight fish. One of them remembers.') + 12; ui.plate(160 - (tag >> 1), 103, tag, 15);
-    ui.text('Eight fish. One of them remembers.', 160, 104, { align: 1, color: rgb(214, 206, 184) });
+    if (!this.menu) { const tag = ui.width('Eight fish. One of them remembers.') + 12; ui.plate(160 - (tag >> 1), 103, tag, 15); ui.text('Eight fish. One of them remembers.', 160, 104, { align: 1, color: rgb(214, 206, 184) }); }
     if (!this.menu) { ui.plate(92, 162, 136, 25); ui.plate(124, 211, 72, 15); if ((t >> 4) & 1 || t < 30) ui.text(ui.keys ? 'PRESS ENTER' : 'PRESS START', 160, 164, { big: true, align: 1 }); ui.text('2026 A403', 160, 212, { align: 1, color: rgb(140, 142, 144) }); } else {
-      const n = this.menu.list.length, top = this.sure ? 34 : 0, h = n * 15 + 14 + top; ui.window(58, 121, 204, h); this.menu.draw(ui, 70, 129 + top, 180, { step: 15 });
-      if (this.sure) ['A new game replaces your save', `from day ${G.save.day}, ${Object.keys(G.save.log).length} of 8 fish.`].forEach((l, i) => ui.text(l, 74, 129 + i * 14, { color: COL.gold }));
+      const n = this.menu.list.length, h = n * 15 + 14; ui.window(58, 223 - h, 204, h); this.menu.draw(ui, 70, 231 - h, 180, { step: 15 });
     }
     return f;
   }
@@ -188,7 +242,8 @@ export class Logbook {
     if (this.saved > 0) this.saved--;
     const d = (inp.rep(PAD.RIGHT) || inp.hit(PAD.R1) ? 1 : 0) - (inp.rep(PAD.LEFT) || inp.hit(PAD.L1) ? 1 : 0);
     if (d) { this.at = (this.at + d + PAGES.length) % PAGES.length; this.turn = 7 * d; G.snd.fx('page', { vol: 0.6, pitch: 0.95 + (this.t % 3) * 0.05 }); }
-    if (inp.hit(PAD.SQ)) { this.saved = 90; this.ok = G.autosave(); G.snd.fx(this.ok ? 'ok' : 'no'); }
+    // Saving asks for a block. Without a card there is none to choose, and it says so.
+    if (inp.hit(PAD.SQ)) { const said = (ok) => { this.saved = 90; this.ok = ok; }; if (G.card.check() === 'none') { said(G.autosave()); G.snd.fx('no'); } else { this.saved = 0; G.snd.fx('ok'); G.overlay(new Saves(G, 'save', said)); return; } }
     if (inp.hit(PAD.CIR) || inp.hit(PAD.X) || inp.hit(PAD.START)) { G.snd.fx('page', { vol: 0.5 }); G.closeOverlay(); }
   }
   draw() {
